@@ -63,4 +63,9 @@ class OrderHeader extends Model
     {
         return $this->hasMany(OrderDetails::class, 'order_number', 'order_number');
     }
+
+    public function emailLogs()
+    {
+        return $this->hasMany(EmailLog::class, 'order_number', 'order_number');
+    }
 }
