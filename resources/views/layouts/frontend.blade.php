@@ -107,7 +107,63 @@
       width: 100% !important;
       justify-content: space-between !important;
       align-items: center !important;
-      gap: 1rem !important;
+      gap: 0.75rem !important;
+    }
+
+    .header-top-row .logo {
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    @media (min-width: 992px) {
+      .header-top-row nav {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        gap: 0.9rem !important;
+        min-width: 0;
+      }
+
+      .header-top-row nav a {
+        white-space: nowrap !important;
+        font-size: 0.86rem;
+      }
+
+      .header-top-row .header-ctas {
+        gap: 0.5rem !important;
+        flex-shrink: 0 !important;
+        flex-wrap: nowrap !important;
+      }
+
+      .header-top-row .header-ctas .btn {
+        white-space: nowrap !important;
+        padding: 8px 12px !important;
+        font-size: 0.84rem !important;
+      }
+
+      .header-user-name {
+        max-width: 105px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        display: inline-block;
+        vertical-align: bottom;
+      }
+    }
+
+    @media (min-width: 992px) and (max-width: 1199.98px) {
+      .header-top-row nav {
+        gap: 0.65rem !important;
+      }
+
+      .header-top-row nav a {
+        font-size: 0.8rem !important;
+      }
+
+      .header-top-row .header-ctas .btn {
+        padding: 7px 10px !important;
+        font-size: 0.8rem !important;
+      }
     }
 
     .header-search-bottom-row {
@@ -696,7 +752,7 @@
             </button>
             @auth
               <a href="{{ route('profile') }}" class="btn btn-secondary" style="border-radius: 8px; font-weight: 600; padding: 10px 14px; border: 1.5px solid #d1d5db; background: transparent; color: var(--text-dark); display: inline-flex; align-items: center; gap: 6px;">
-                <i class="bi bi-person-circle"></i> {{ Auth::user()->first_name }}
+                <i class="bi bi-person-circle"></i> <span class="header-user-name">{{ Auth::user()->first_name }}</span>
               </a>
             @else
               <a href="{{ route('login') }}" class="btn btn-secondary" style="border-radius: 8px; font-weight: 600; padding: 10px 14px; border: 1.5px solid #d1d5db; background: transparent; color: var(--text-dark); display: inline-flex; align-items: center; gap: 6px;">
