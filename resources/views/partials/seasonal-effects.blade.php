@@ -16,6 +16,10 @@
             opacity: 0.48;
         }
 
+        #seasonalEffectsCanvas.season-christmas {
+            opacity: 0.85;
+        }
+
         @if(!empty($seasonMeta['header_glow']))
         /* Subtle festive fairy-light accent along bottom edge of header for Christmas */
         #mainHeader::after {
@@ -53,7 +57,7 @@
         }
     </style>
 
-    <canvas id="seasonalEffectsCanvas" aria-hidden="true"></canvas>
+    <canvas id="seasonalEffectsCanvas" class="season-{{ $activeSeason }}" aria-hidden="true"></canvas>
 
     <script>
         (function initSeasonalEffects() {
@@ -118,10 +122,10 @@
                     return {
                         ...base,
                         type: isCrystal ? 'snowflake' : 'snowdot',
-                        size: isCrystal ? rand(5, 9) : rand(2, 4.2),
+                        size: isCrystal ? rand(5.5, 10) : rand(2.5, 5),
                         vy: isCrystal ? rand(24, 44) : rand(28, 56),
                         vx: rand(-8, 12),
-                        alpha: isCrystal ? rand(0.45, 0.72) : rand(0.38, 0.68),
+                        alpha: isCrystal ? rand(0.68, 0.94) : rand(0.62, 0.90),
                     };
                 }
 
@@ -202,9 +206,9 @@
                 ctx.globalAlpha = p.alpha;
 
                 const r = p.size;
-                // Soft icy-blue outer halo ensures visibility on white cards without overpowering content
-                ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
-                ctx.lineWidth = 1.85;
+                // Crisp icy-blue outer halo ensures white snow shows clearly over white cards too
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+                ctx.lineWidth = 2.2;
                 ctx.lineCap = 'round';
                 for (let i = 0; i < 3; i++) {
                     ctx.beginPath();
@@ -235,7 +239,7 @@
                 ctx.globalAlpha = p.alpha;
                 const grad = ctx.createRadialGradient(p.x, p.y, 0.4, p.x, p.y, p.size * 1.4);
                 grad.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
-                grad.addColorStop(0.55, 'rgba(186, 230, 253, 0.85)');
+                grad.addColorStop(0.55, 'rgba(125, 211, 252, 0.88)');
                 grad.addColorStop(1, 'rgba(125, 211, 252, 0)');
                 ctx.fillStyle = grad;
                 ctx.beginPath();
