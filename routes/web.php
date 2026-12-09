@@ -17,9 +17,7 @@ use Illuminate\Support\Facades\Route;
 */
 
 // --- Public Pages ---
-Route::get('/', function () {
-    return redirect()->route('products.shop');
-})->name('home');
+Route::get('/', [ProductController::class, 'shop'])->name('home');
 
 Route::get('/landing', function () {
     return view('index');

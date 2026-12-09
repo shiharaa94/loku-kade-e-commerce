@@ -667,7 +667,7 @@
   </div>
 
   <!-- --- HEADER & NAVIGATION --- -->
-  <header id="mainHeader" class="{{ request()->is('/') ? '' : 'scrolled' }}">
+  <header id="mainHeader" class="scrolled">
     <div class="container">
       <!-- Row 1: Logo, Navigation links, Call-to-actions -->
       <div class="header-top-row" style="display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 1rem;">
@@ -1198,7 +1198,7 @@
 
       {{-- Center FAB: Shop --}}
       <div class="bottom-nav-fab-wrap">
-          <a href="{{ route('products.shop') }}" class="bottom-nav-fab {{ request()->routeIs('products.shop') ? 'active-fab' : '' }}">
+          <a href="{{ route('products.shop') }}" class="bottom-nav-fab {{ request()->routeIs('products.shop') || request()->routeIs('home') ? 'active-fab' : '' }}">
               <i class="bi bi-bag-fill"></i>
               <span style="font-size:0.55rem; letter-spacing:0.5px;">SHOP</span>
           </a>
