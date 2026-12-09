@@ -1395,6 +1395,9 @@
   <!-- PWA In-App Install Banner -->
   @include('partials.pwa-install-banner')
 
+  <!-- Seasonal Visual Effects (Auto-activated by calendar season) -->
+  @include('partials.seasonal-effects')
+
   @yield('scripts')
 </body>
 </html>

@@ -37,6 +37,7 @@ return [
 
     'backend_url' => env('BACKEND_URL', 'https://app.lokukade.lk'),
     'default_agent_id' => env('DEFAULT_AGENT_ID', 1),
+    'seasonal_effect' => env('SEASONAL_EFFECT', 'auto'),
 
     'google' => [
         'client_id' => env('GOOGLE_CLIENT_ID'),
