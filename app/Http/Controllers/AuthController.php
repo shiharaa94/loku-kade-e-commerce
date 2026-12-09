@@ -206,8 +206,8 @@
      // --- Google OAuth 2.0 Custom Logic ---
      public function redirectToGoogle()
      {
-         $clientId = env('GOOGLE_CLIENT_ID');
-         $redirectUri = env('GOOGLE_REDIRECT_URI');
+         $clientId = config('services.google.client_id');
+         $redirectUri = config('services.google.redirect') ?: url('/auth/google/callback');
  
          if (empty($clientId) || $clientId === 'your-google-client-id') {
              return redirect()->route('login')->withErrors(['email' => 'Google Social Authentication is not configured yet.']);
@@ -242,9 +242,9 @@
              return redirect()->route('login')->withErrors(['email' => 'Google authorization code not found.']);
          }
  
-         $clientId = env('GOOGLE_CLIENT_ID');
-         $clientSecret = env('GOOGLE_CLIENT_SECRET');
-         $redirectUri = env('GOOGLE_REDIRECT_URI');
+         $clientId = config('services.google.client_id');
+         $clientSecret = config('services.google.client_secret');
+         $redirectUri = config('services.google.redirect') ?: url('/auth/google/callback');
  
          // Exchange Code for Access Token
          $response = Http::asForm()->post('https://oauth2.googleapis.com/token', [

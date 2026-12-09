@@ -38,4 +38,10 @@ return [
     'backend_url' => env('BACKEND_URL', 'https://app.lokukade.lk'),
     'default_agent_id' => env('DEFAULT_AGENT_ID', 1),
 
+    'google' => [
+        'client_id' => env('GOOGLE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+        'redirect' => env('GOOGLE_REDIRECT_URI'),
+    ],
+
 ];
