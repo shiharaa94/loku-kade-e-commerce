@@ -8,7 +8,7 @@
        ALIEXPRESS / DARAZ STYLE CLIENT MOBILE DASHBOARD
        ========================================================== */
     .dashboard-wrapper {
-        padding: 82px 0 90px;
+        padding: 150px 0 90px;
         background-color: #f4f5f7;
         min-height: 100vh;
         overflow-x: hidden;
@@ -32,6 +32,9 @@
         box-sizing: border-box;
     }
     @media (max-width: 991.98px) {
+        .dashboard-wrapper {
+            padding: 92px 0 90px;
+        }
         .dashboard-grid {
             grid-template-columns: minmax(0, 1fr);
             gap: 1rem;
@@ -310,7 +313,97 @@
         box-shadow: 0 2px 5px rgba(255, 120, 0, 0.35);
     }
 
-    /* 4. Mini Games & Utilities Panel */
+    /* 4. Start Shopping CTA Panel */
+    .start-shopping-panel {
+        background: linear-gradient(135deg, #fffaf7 0%, #fff3eb 100%);
+        border: 1px solid #fed7aa;
+        border-radius: 16px;
+        padding: 1.35rem 1.5rem;
+        margin-bottom: 0.75rem;
+        box-shadow: 0 2px 10px rgba(234, 88, 12, 0.05);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1.25rem;
+        flex-wrap: wrap;
+    }
+    .start-shopping-info {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        min-width: 0;
+        flex: 1 1 260px;
+    }
+    .start-shopping-icon {
+        width: 50px;
+        height: 50px;
+        border-radius: 14px;
+        background: linear-gradient(135deg, #e12a1a 0%, #f97316 100%);
+        color: #ffffff;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.4rem;
+        flex-shrink: 0;
+        box-shadow: 0 6px 14px rgba(225, 42, 26, 0.22);
+    }
+    .start-shopping-title {
+        font-size: 1.05rem;
+        font-weight: 800;
+        color: #111827;
+        margin: 0 0 3px 0;
+    }
+    .start-shopping-sub {
+        font-size: 0.85rem;
+        color: #6b7280;
+        margin: 0;
+        line-height: 1.45;
+    }
+    .start-shopping-actions {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        flex-wrap: wrap;
+    }
+    .btn-start-shopping {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 0.65rem 1.25rem;
+        border-radius: 12px;
+        background: linear-gradient(135deg, #e12a1a 0%, #f97316 100%);
+        color: #ffffff !important;
+        font-weight: 700;
+        font-size: 0.9rem;
+        text-decoration: none;
+        box-shadow: 0 6px 14px rgba(225, 42, 26, 0.22);
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .btn-start-shopping:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 8px 18px rgba(225, 42, 26, 0.28);
+    }
+    .btn-shop-quick {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 0.62rem 0.95rem;
+        border-radius: 12px;
+        background: #ffffff;
+        border: 1px solid #fed7aa;
+        color: #9a3412 !important;
+        font-weight: 600;
+        font-size: 0.84rem;
+        text-decoration: none;
+        transition: background-color 0.15s ease;
+    }
+    .btn-shop-quick:hover {
+        background: #fff7ed;
+    }
+
+    /* 5. Mini Games & Utilities Panel */
     .mini-services-panel {
         background: #ffffff;
         border-radius: 16px;
@@ -440,16 +533,6 @@
         color: #ffffff;
     }
 
-    .order-item-card {
-        background: #ffffff;
-        border: 1px solid #f0f0f0;
-        border-radius: 16px;
-        padding: 14px;
-        margin-bottom: 0.75rem;
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
-        transition: all 0.2s ease;
-        width: 100%;
-        box-sizing: border-box;
     /* --- ULTRA-PREMIUM MODERN ORDER CARD --- */
     .order-item-card {
         background: #ffffff;
@@ -692,6 +775,7 @@
     .review-product-thumb {
         width: 58px;
         height: 58px;
+        flex: 0 0 58px;
         border-radius: 10px;
         object-fit: cover;
         border: 1px solid #f0f0f0;
@@ -742,7 +826,7 @@
 
     /* Mobile First Tuning */
     @media (max-width: 767.98px) {
-        .dashboard-wrapper { padding: 80px 0 85px; }
+        .dashboard-wrapper { padding: 84px 0 85px; }
         .dashboard-wrapper > .container { padding-left: 10px; padding-right: 10px; }
         .dashboard-sidebar { display: none; }
         
@@ -1019,8 +1103,36 @@
                         </div>
                     </div>
 
-                    <!-- Mobile Logout Button -->
-                    <form action="{{ route('logout') }}" method="POST" class="d-md-none mb-3" style="width: 100%;">
+                    <!-- Start Shopping Call-to-Action Card -->
+                    <div class="start-shopping-panel">
+                        <div class="start-shopping-info">
+                            <div class="start-shopping-icon">
+                                <i class="bi bi-bag-heart-fill"></i>
+                            </div>
+                            <div>
+                                <h3 class="start-shopping-title">
+                                    {{ $orders->isEmpty() ? 'Ready for your first order?' : 'Explore more products on Loku Kade' }}
+                                </h3>
+                                <p class="start-shopping-sub">
+                                    Browse household items, electronics &amp; daily deals with fast island-wide delivery.
+                                </p>
+                            </div>
+                        </div>
+                        <div class="start-shopping-actions">
+                            <a href="{{ route('products.shop') }}" class="btn-start-shopping">
+                                <i class="bi bi-bag-fill"></i> Start Shopping
+                            </a>
+                            <a href="{{ route('products.flashDeals') }}" class="btn-shop-quick">
+                                <i class="bi bi-lightning-charge-fill text-warning"></i> Flash Deals
+                            </a>
+                            <a href="{{ route('products.trending') }}" class="btn-shop-quick">
+                                <i class="bi bi-fire text-danger"></i> Trending
+                            </a>
+                        </div>
+                    </div>
+
+                    <!-- Mobile / Tablet Logout Button -->
+                    <form action="{{ route('logout') }}" method="POST" class="d-lg-none mb-3" style="width: 100%;">
                         @csrf
                         <button type="submit" class="btn btn-outline-danger w-100 py-2" style="border-radius: 12px; font-weight: 700;">
                             <i class="bi bi-box-arrow-right"></i> Logout Account
@@ -1537,11 +1649,11 @@
     $(function() {
         // Tab Switching logic with sub-filter support
         $('.nav-tab-btn').on('click', function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            
             const target = $(this).data('target');
             if (!target) return;
+
+            e.preventDefault();
+            e.stopPropagation();
 
             const filter = $(this).data('filter');
 

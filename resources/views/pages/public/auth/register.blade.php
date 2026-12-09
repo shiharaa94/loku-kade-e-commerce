@@ -5,11 +5,16 @@
  @section('styles')
  <style>
      .auth-wrapper {
-         padding: 120px 0 80px;
+         padding: 155px 0 80px;
          background-color: #f9fafb;
          min-height: 80vh;
          display: flex;
          align-items: center;
+     }
+     @media (max-width: 991.98px) {
+         .auth-wrapper {
+             padding: 96px 0 85px;
+         }
      }
      .auth-card {
          max-width: 450px;

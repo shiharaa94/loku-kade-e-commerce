@@ -5,7 +5,7 @@
 @section('styles')
 <style>
     .review-page-wrapper {
-        padding: 85px 0 90px;
+        padding: 150px 0 90px;
         background-color: #f4f5f7;
         min-height: 100vh;
         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
@@ -17,9 +17,14 @@
         box-shadow: 0 2px 10px rgba(0,0,0,0.03);
         padding: 1.75rem;
     }
+    @media (max-width: 991.98px) {
+        .review-page-wrapper {
+            padding: 92px 0 85px;
+        }
+    }
     @media (max-width: 767.98px) {
         .review-page-wrapper {
-            padding: 80px 0 85px;
+            padding: 84px 0 85px;
         }
         .review-card {
             padding: 1.25rem;

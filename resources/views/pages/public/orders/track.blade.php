@@ -5,14 +5,14 @@
 @section('styles')
 <style>
     .track-page-wrapper {
-        padding: 90px 0 95px;
+        padding: 150px 0 95px;
         background-color: #f4f5f7;
         min-height: 100vh;
         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     }
-    @media (max-width: 767.98px) {
+    @media (max-width: 991.98px) {
         .track-page-wrapper {
-            padding: 85px 0 90px;
+            padding: 92px 0 90px;
         }
     }
     .track-card {

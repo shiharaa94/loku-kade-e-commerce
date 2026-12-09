@@ -5,12 +5,12 @@
 @section('content')
 <style>
     .deals-page-wrapper {
-        margin-top: 110px;
+        margin-top: 145px;
         padding-bottom: 5rem;
         background-color: transparent;
     }
-    @media (max-width: 767.98px) {
-        .deals-page-wrapper { margin-top: 100px !important; padding-bottom: 2rem; }
+    @media (max-width: 991.98px) {
+        .deals-page-wrapper { margin-top: 95px !important; padding-bottom: 2rem; }
     }
     .deals-title-area {
         text-align: center;
