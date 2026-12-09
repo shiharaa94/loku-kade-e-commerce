@@ -497,6 +497,66 @@
             }
         }
 
+        /* --- Category chips carousel (Fixed All + Auto-sliding categories for mobile/tablet) --- */
+        .mobile-cat-carousel-wrap {
+            display: flex !important;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 2px 10px;
+            width: 100%;
+            min-width: 0;
+        }
+        .mobile-cat-fixed {
+            flex-shrink: 0;
+            position: relative;
+            z-index: 2;
+            box-shadow: 2px 0 8px rgba(15, 23, 42, 0.06);
+        }
+        .mobile-cat-scroll-area {
+            position: relative;
+            flex: 1;
+            min-width: 0;
+            overflow: hidden;
+        }
+        .mobile-cat-chips-row {
+            display: flex !important;
+            overflow-x: auto;
+            gap: 8px;
+            padding: 2px 18px 2px 2px;
+            scrollbar-width: none;
+            -webkit-overflow-scrolling: touch;
+            scroll-behavior: smooth;
+            -webkit-mask-image: linear-gradient(to right, #000 0%, #000 88%, transparent 100%);
+            mask-image: linear-gradient(to right, #000 0%, #000 88%, transparent 100%);
+        }
+        .mobile-cat-chips-row::-webkit-scrollbar { display: none; }
+        .mobile-cat-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 0.76rem;
+            font-weight: 600;
+            white-space: nowrap;
+            flex-shrink: 0;
+            text-decoration: none;
+            font-family: 'Outfit', sans-serif;
+            background: #f3f4f6;
+            color: #374151;
+            border: 1.5px solid transparent;
+            transition: all 0.15s ease;
+        }
+        .mobile-cat-chip.active,
+        .mobile-cat-chip:hover {
+            background: #fef2f2;
+            color: #dc2626;
+            border-color: #dc2626;
+        }
+        .mobile-cat-chip i {
+            font-size: 0.8rem;
+        }
+
         /* ========================================
            MOBILE APP-STYLE OVERRIDES (≤767px)
         ======================================== */
@@ -595,42 +655,6 @@
                 margin: 0.5rem -12px;
             }
 
-            /* --- Category chips row --- */
-            .mobile-cat-chips-row {
-                display: flex !important;
-                overflow-x: auto;
-                gap: 8px;
-                padding: 8px 2px 10px;
-                scrollbar-width: none;
-                -webkit-overflow-scrolling: touch;
-            }
-            .mobile-cat-chips-row::-webkit-scrollbar { display: none; }
-            .mobile-cat-chip {
-                display: inline-flex;
-                align-items: center;
-                gap: 5px;
-                padding: 6px 14px;
-                border-radius: 20px;
-                font-size: 0.76rem;
-                font-weight: 600;
-                white-space: nowrap;
-                text-decoration: none;
-                font-family: 'Outfit', sans-serif;
-                background: #f3f4f6;
-                color: #374151;
-                border: 1.5px solid transparent;
-                transition: all 0.15s ease;
-            }
-            .mobile-cat-chip.active,
-            .mobile-cat-chip:hover {
-                background: #fef2f2;
-                color: #dc2626;
-                border-color: #dc2626;
-            }
-            .mobile-cat-chip i {
-                font-size: 0.8rem;
-            }
-
             .mobile-search-wrap {
                 position: sticky;
                 top: 64px;
@@ -724,18 +748,22 @@
                 </form>
             </div>
 
-            {{-- Mobile Category Chips --}}
-            <div class="mobile-cat-chips-row">
+            {{-- Mobile Category Chips (Fixed "All" + Carousel) --}}
+            <div class="mobile-cat-carousel-wrap">
                 <a href="{{ route('products.shop') }}?sort={{ $sort }}"
-                   class="mobile-cat-chip {{ empty($selectedCategory) ? 'active' : '' }}">
+                   class="mobile-cat-chip mobile-cat-fixed {{ empty($selectedCategory) ? 'active' : '' }}">
                     <i class="bi bi-grid-3x3-gap-fill"></i> All
                 </a>
-                @foreach($categories as $cat)
-                    <a href="{{ route('products.shop') }}?category={{ $cat->id }}&sort={{ $sort }}"
-                       class="mobile-cat-chip {{ (string)$selectedCategory === (string)$cat->id ? 'active' : '' }}">
-                        <i class="{{ $cat->icon_class }}"></i> {{ $cat->name }}
-                    </a>
-                @endforeach
+                <div class="mobile-cat-scroll-area">
+                    <div class="mobile-cat-chips-row" id="mobileCatScroll">
+                        @foreach($categories as $cat)
+                            <a href="{{ route('products.shop') }}?category={{ $cat->id }}&sort={{ $sort }}"
+                               class="mobile-cat-chip {{ (string)$selectedCategory === (string)$cat->id ? 'active' : '' }}">
+                                <i class="{{ $cat->icon_class }}"></i> {{ $cat->name }}
+                            </a>
+                        @endforeach
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -1283,6 +1311,55 @@
 
             initAutoSlide('flashSaleScroll');
             initAutoSlide('trendingScroll');
+
+            // Auto-carousel for mobile category chips (keeping "All" fixed)
+            (function initMobileCategoryCarousel() {
+                const catTrack = document.getElementById('mobileCatScroll');
+                if (!catTrack) return;
+
+                let isUserPaused = false;
+                let resumeTimer = null;
+
+                const pauseTemporarily = (delayMs = 3500) => {
+                    isUserPaused = true;
+                    clearTimeout(resumeTimer);
+                    resumeTimer = setTimeout(() => {
+                        isUserPaused = false;
+                    }, delayMs);
+                };
+
+                // Center active category chip inside the scroll track on load without jumping page
+                const activeChip = catTrack.querySelector('.mobile-cat-chip.active');
+                if (activeChip) {
+                    const targetLeft = activeChip.offsetLeft - catTrack.offsetLeft - (catTrack.clientWidth - activeChip.offsetWidth) / 2;
+                    catTrack.scrollLeft = Math.max(0, targetLeft);
+                    pauseTemporarily(5000);
+                }
+
+                catTrack.addEventListener('touchstart', () => {
+                    isUserPaused = true;
+                    clearTimeout(resumeTimer);
+                }, { passive: true });
+
+                catTrack.addEventListener('touchend', () => pauseTemporarily(3500), { passive: true });
+                catTrack.addEventListener('pointerdown', () => pauseTemporarily(4000));
+                catTrack.addEventListener('mouseenter', () => { isUserPaused = true; });
+                catTrack.addEventListener('mouseleave', () => pauseTemporarily(1500));
+
+                setInterval(() => {
+                    if (isUserPaused || catTrack.offsetParent === null) return;
+
+                    const maxScroll = catTrack.scrollWidth - catTrack.clientWidth;
+                    if (maxScroll <= 4) return;
+
+                    if (catTrack.scrollLeft >= maxScroll - 6) {
+                        catTrack.scrollTo({ left: 0, behavior: 'smooth' });
+                    } else {
+                        const step = Math.min(160, maxScroll - catTrack.scrollLeft);
+                        catTrack.scrollBy({ left: Math.max(step, 90), behavior: 'smooth' });
+                    }
+                }, 2800);
+            })();
 
             // Product card redirect
             $('.js-card').on('click', function(e) {

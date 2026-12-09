@@ -166,6 +166,127 @@
       }
     }
 
+    /* --- Compact, Modern Footer Design --- */
+    footer {
+      background: linear-gradient(180deg, #fffaf4 0%, #fff4e8 100%);
+      padding: 36px 0 20px;
+      border-top: 1px solid #fed7aa;
+    }
+
+    footer .footer-grid {
+      grid-template-columns: 1.35fr 1fr 0.95fr;
+      gap: 2.25rem;
+      margin-bottom: 1.5rem;
+      align-items: start;
+    }
+
+    footer .footer-col h3 {
+      font-size: 0.98rem;
+      font-weight: 700;
+      margin-bottom: 0.8rem;
+      color: #0f172a;
+      letter-spacing: 0.01em;
+    }
+
+    footer .footer-col.brand p {
+      font-size: 0.87rem;
+      line-height: 1.55;
+      margin-bottom: 0.95rem;
+      max-width: 360px;
+      color: #475569;
+    }
+
+    footer .footer-socials {
+      gap: 0.55rem;
+    }
+
+    footer .social-icon {
+      width: 34px;
+      height: 34px;
+      font-size: 0.95rem;
+      background: #ffffff;
+      border: 1px solid #fed7aa;
+      color: #334155;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s ease;
+    }
+
+    footer .social-icon:hover {
+      background: #e12a1a;
+      border-color: #e12a1a;
+      color: #ffffff;
+      transform: translateY(-2px);
+    }
+
+    footer .footer-links {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 1.25rem;
+      row-gap: 0.45rem;
+      padding: 0;
+      margin: 0;
+    }
+
+    footer .footer-links li {
+      margin-bottom: 0;
+    }
+
+    footer .footer-links a {
+      font-size: 0.87rem;
+      color: #334155;
+      display: inline-block;
+    }
+
+    footer .footer-contact-info {
+      padding: 0;
+      margin: 0;
+    }
+
+    footer .footer-contact-info li {
+      gap: 0.65rem;
+      margin-bottom: 0.55rem;
+      font-size: 0.87rem;
+      align-items: center;
+    }
+
+    footer .footer-contact-info li:last-child {
+      margin-bottom: 0;
+    }
+
+    footer .footer-contact-info li i {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      background: #fff;
+      border: 1px solid #fed7aa;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.85rem;
+      margin-top: 0;
+    }
+
+    footer .footer-bottom {
+      padding-top: 1rem;
+      font-size: 0.82rem;
+    }
+
+    footer .footer-bottom p {
+      margin: 0;
+    }
+
+    @media (max-width: 991.98px) and (min-width: 768px) {
+      footer .footer-grid {
+        grid-template-columns: 1fr 1fr;
+        gap: 1.5rem;
+      }
+      footer .footer-col.brand {
+        grid-column: 1 / -1;
+      }
+    }
+
     .header-search-bottom-row {
       display: none;
     }
@@ -802,8 +923,8 @@
   <footer>
     <div class="container footer-grid">
       <div class="footer-col brand">
-        <a href="{{ route('products.shop') }}" class="logo" style="margin-bottom: 1.2rem;" aria-label="Loku Kade Home">
-          <img src="{{ asset('assets/images/logo.webp') }}" alt="Loku Kade Logo" width="48" height="48" style="height: 48px; width: 48px; border-radius: 50%; object-fit: cover; aspect-ratio: 1/1;">
+        <a href="{{ route('products.shop') }}" class="logo" style="margin-bottom: 0.65rem;" aria-label="Loku Kade Home">
+          <img src="{{ asset('assets/images/logo.webp') }}" alt="Loku Kade Logo" width="42" height="42" style="height: 42px; width: 42px; border-radius: 50%; object-fit: cover; aspect-ratio: 1/1;">
           Loku <span>Kade</span>
         </a>
         <p>Loku Kade is your trusted online shopping store in Sri Lanka, bringing premium household, kitchen, and electronic items to your door at wholesale prices.</p>
@@ -834,7 +955,7 @@
         <ul class="footer-contact-info">
           <li>
             <i class="bi bi-geo-alt"></i>
-            <span>Loku Kade,<br>Polonnaruwa</span>
+            <span>Loku Kade, Polonnaruwa</span>
           </li>
           <li>
             <i class="bi bi-telephone"></i>
