@@ -11,6 +11,7 @@ class OrderHeader extends Model
         'order_number',
         'tracking_number',
         'total_amount',
+        'discount',
         'agent_id',
         'courier_status',
         'payment_type',
@@ -67,5 +68,10 @@ class OrderHeader extends Model
     public function emailLogs()
     {
         return $this->hasMany(EmailLog::class, 'order_number', 'order_number');
+    }
+
+    public function coupon()
+    {
+        return $this->hasOne(Coupon::class, 'used_order_number', 'order_number');
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Coupon;
 use App\Models\OrderDetails;
 use App\Models\OrderHeader;
 use App\Models\Product;
@@ -11,6 +12,7 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 
 class OrderController extends Controller
 {
@@ -104,6 +106,118 @@ class OrderController extends Controller
         ])->header('Access-Control-Allow-Origin', '*');
     }
 
+    private const COUPON_MAX_ATTEMPTS = 5;
+    private const COUPON_DECAY_SECONDS = 120;
+
+    private function couponRateLimitKey(Request $request): string
+    {
+        return 'coupon-validate:' . ($request->ip() ?? 'unknown');
+    }
+
+    private function formatWaitTime(int $seconds): string
+    {
+        $mins = intdiv($seconds, 60);
+        $secs = $seconds % 60;
+        if ($mins > 0) {
+            return $secs > 0 ? "{$mins}m {$secs}s" : "{$mins} minute(s)";
+        }
+        return "{$secs}s";
+    }
+
+    public function validateCoupon(Request $request)
+    {
+        $rateKey = $this->couponRateLimitKey($request);
+
+        if (RateLimiter::tooManyAttempts($rateKey, self::COUPON_MAX_ATTEMPTS)) {
+            $retryAfter = max(1, RateLimiter::availableIn($rateKey));
+            return response()->json([
+                'valid'              => false,
+                'rate_limited'       => true,
+                'retry_after'        => $retryAfter,
+                'remaining_attempts' => 0,
+                'message'            => 'Too many coupon attempts. Please try again in ' . $this->formatWaitTime($retryAfter) . '.',
+            ], 429);
+        }
+
+        $request->validate([
+            'code'                  => 'required|string|max:50',
+            'items'                 => 'nullable|array',
+            'items.*.quantity'      => 'required_with:items|integer|min:1',
+            'items.*.selling_price' => 'required_with:items|numeric|min:0',
+            'subtotal'              => 'nullable|numeric|min:0',
+        ]);
+
+        RateLimiter::hit($rateKey, self::COUPON_DECAY_SECONDS);
+        $remaining = RateLimiter::remaining($rateKey, self::COUPON_MAX_ATTEMPTS);
+        $retryAfter = $remaining === 0 ? max(1, RateLimiter::availableIn($rateKey)) : 0;
+
+        $normalizedCode = Coupon::normalizeCode($request->input('code'));
+        if ($normalizedCode === '') {
+            return response()->json([
+                'valid'              => false,
+                'remaining_attempts' => $remaining,
+                'retry_after'        => $retryAfter,
+                'message'            => 'Please enter a coupon code.',
+            ], 422);
+        }
+
+        $coupon = Coupon::where('code', $normalizedCode)->first();
+        if (!$coupon) {
+            return response()->json([
+                'valid'              => false,
+                'remaining_attempts' => $remaining,
+                'retry_after'        => $retryAfter,
+                'message'            => 'Invalid coupon code. Please check and try again.',
+            ], 422);
+        }
+
+        $subtotal = 0.0;
+        $totalQty = 0;
+
+        if (is_array($request->items) && count($request->items) > 0) {
+            foreach ($request->items as $item) {
+                $qty = (int) ($item['quantity'] ?? 1);
+                $price = (float) ($item['selling_price'] ?? 0);
+                $subtotal += $qty * $price;
+                $totalQty += $qty;
+            }
+        } elseif ($request->filled('subtotal')) {
+            $subtotal = (float) $request->input('subtotal');
+            $totalQty = 1;
+        }
+
+        $eligibilityError = $coupon->validateEligibility($subtotal);
+        if ($eligibilityError !== null) {
+            return response()->json([
+                'valid'              => false,
+                'remaining_attempts' => $remaining,
+                'retry_after'        => $retryAfter,
+                'message'            => $eligibilityError,
+            ], 422);
+        }
+
+        $courierCharge = (float) (Shipping::where('type', 'Courier')->value('amount') ?? 350.00);
+        $multiBuyDiscount = $totalQty > 1 ? $courierCharge * ($totalQty - 1) : 0.0;
+        $amountBeforeCoupon = max(0.0, $subtotal - $multiBuyDiscount);
+        $discountAmount = $coupon->calculateDiscount($amountBeforeCoupon);
+
+        return response()->json([
+            'valid'              => true,
+            'remaining_attempts' => $remaining,
+            'retry_after'        => $retryAfter,
+            'message'            => "Coupon {$coupon->code} applied ({$coupon->discountLabel()})!",
+            'coupon'             => [
+                'code'               => $coupon->code,
+                'discount_type'      => $coupon->discount_type,
+                'discount_value'     => (float) $coupon->discount_value,
+                'has_min_cart_value' => (bool) $coupon->has_min_cart_value,
+                'min_cart_value'     => $coupon->min_cart_value ? (float) $coupon->min_cart_value : null,
+                'discount_amount'    => $discountAmount,
+                'label'              => $coupon->discountLabel(),
+            ],
+        ]);
+    }
+
     public function store(Request $request)
     {
         $request->validate([
@@ -122,6 +236,7 @@ class OrderController extends Controller
             'payment_type'        => 'required|in:COD,Online Transfer',
             'receipt_number'      => 'required_if:payment_type,Online Transfer|nullable|string|max:100',
             'receipt_image'       => 'required_if:payment_type,Online Transfer|nullable|image|mimes:jpg,jpeg,png,webp|max:4096',
+            'coupon_code'         => 'nullable|string|max:50',
         ]);
 
         $defaultAgentId = (int) config('services.default_agent_id', 1);
@@ -129,19 +244,6 @@ class OrderController extends Controller
         DB::beginTransaction();
 
         try {
-            // Handle receipt image upload if payment is Bank Transfer
-            $receiptImagePath = null;
-            if ($request->payment_type === 'Online Transfer' && $request->hasFile('receipt_image')) {
-                $file = $request->file('receipt_image');
-                $filename = 'receipt_' . time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
-                $uploadDir = public_path('uploads/receipts');
-                if (!file_exists($uploadDir)) {
-                    mkdir($uploadDir, 0755, true);
-                }
-                $file->move($uploadDir, $filename);
-                $receiptImagePath = 'uploads/receipts/' . $filename;
-            }
-
             // Find last order for this website agent to increment sequence number
             $lastOrder = OrderHeader::where('agent_id', $defaultAgentId)
                 ->where(function ($query) use ($defaultAgentId) {
@@ -160,12 +262,12 @@ class OrderController extends Controller
             }
 
             $orderNumber = sprintf("ORD-W-%04d", $nextSequence);
-            $totalAmount = 0;
+            $subtotal = 0.0;
             $totalQty = 0;
 
             // Calculate item totals
             foreach ($request->items as $item) {
-                $totalAmount += $item['quantity'] * $item['selling_price'];
+                $subtotal += $item['quantity'] * $item['selling_price'];
                 $totalQty += intval($item['quantity']);
             }
 
@@ -173,17 +275,90 @@ class OrderController extends Controller
             $courierCharge = 350.00; // Default fallback
             $courierShipping = Shipping::where('type', 'Courier')->first();
             if ($courierShipping) {
-                $courierCharge = $courierShipping->amount;
+                $courierCharge = (float) $courierShipping->amount;
             }
 
             // Calculate multi-buy discount: courier_charge * (total_qty - 1)
-            $discount = 0;
+            $multiBuyDiscount = 0.0;
             if ($totalQty > 1) {
-                $discount = $courierCharge * ($totalQty - 1);
+                $multiBuyDiscount = $courierCharge * ($totalQty - 1);
             }
 
-            // Deduct discount from total_amount
-            $totalAmount = max(0, $totalAmount - $discount);
+            // Amount after multi-buy discount before coupon
+            $amountAfterMultiBuy = max(0.0, $subtotal - $multiBuyDiscount);
+
+            // Validate and atomically redeem coupon if provided (single-use enforcement)
+            $couponDiscount = 0.0;
+            if ($request->filled('coupon_code')) {
+                $rateKey = $this->couponRateLimitKey($request);
+                if (RateLimiter::tooManyAttempts($rateKey, self::COUPON_MAX_ATTEMPTS)) {
+                    DB::rollBack();
+                    $retryAfter = max(1, RateLimiter::availableIn($rateKey));
+                    return response()->json([
+                        'status'       => 429,
+                        'rate_limited' => true,
+                        'retry_after'  => $retryAfter,
+                        'message'      => 'Too many coupon attempts. Please try again in ' . $this->formatWaitTime($retryAfter) . '.',
+                    ], 429);
+                }
+
+                $normalizedCode = Coupon::normalizeCode($request->input('coupon_code'));
+                $coupon = Coupon::where('code', $normalizedCode)->lockForUpdate()->first();
+
+                if (!$coupon) {
+                    DB::rollBack();
+                    RateLimiter::hit($rateKey, self::COUPON_DECAY_SECONDS);
+                    return response()->json([
+                        'status'  => 422,
+                        'message' => 'Invalid coupon code. Please check and try again.',
+                    ], 422);
+                }
+
+                $eligibilityError = $coupon->validateEligibility($subtotal);
+                if ($eligibilityError !== null) {
+                    DB::rollBack();
+                    RateLimiter::hit($rateKey, self::COUPON_DECAY_SECONDS);
+                    return response()->json([
+                        'status'  => 422,
+                        'message' => $eligibilityError,
+                    ], 422);
+                }
+
+                $couponDiscount = $coupon->calculateDiscount($amountAfterMultiBuy);
+
+                $redeemed = Coupon::where('id', $coupon->id)
+                    ->where('is_used', 0)
+                    ->where('is_active', 1)
+                    ->update([
+                        'is_used'           => 1,
+                        'used_at'           => now(),
+                        'used_order_number' => $orderNumber,
+                        'updated_at'        => now(),
+                    ]);
+
+                if ($redeemed !== 1) {
+                    DB::rollBack();
+                    return response()->json([
+                        'status'  => 422,
+                        'message' => 'This coupon code has already been used and can only be redeemed once.',
+                    ], 422);
+                }
+            }
+
+            $totalAmount = max(0.0, round($amountAfterMultiBuy - $couponDiscount, 2));
+
+            // Handle receipt image upload if payment is Bank Transfer
+            $receiptImagePath = null;
+            if ($request->payment_type === 'Online Transfer' && $request->hasFile('receipt_image')) {
+                $file = $request->file('receipt_image');
+                $filename = 'receipt_' . time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+                $uploadDir = public_path('uploads/receipts');
+                if (!file_exists($uploadDir)) {
+                    mkdir($uploadDir, 0755, true);
+                }
+                $file->move($uploadDir, $filename);
+                $receiptImagePath = 'uploads/receipts/' . $filename;
+            }
 
             // Save the actual courier charge for internal reference in database
             $shippingCost = $courierCharge;
@@ -198,6 +373,7 @@ class OrderController extends Controller
                 'customer_pri_mobile' => $request->customer_pri_mobile,
                 'customer_sec_mobile' => $request->customer_sec_mobile,
                 'total_amount'        => $totalAmount,
+                'discount'            => round($couponDiscount, 2),
                 'agent_id'            => $defaultAgentId,
                 'courier_status'      => 'Pending',
                 'payment_type'        => $request->payment_type ?? 'COD',
@@ -300,9 +476,11 @@ class OrderController extends Controller
             }
 
             return response()->json([
-                'status' => 200,
-                'message' => 'Order Placed Successfully',
-                'order_number' => $orderNumber
+                'status'          => 200,
+                'message'         => 'Order Placed Successfully',
+                'order_number'    => $orderNumber,
+                'total_amount'    => $totalAmount,
+                'coupon_discount' => $couponDiscount,
             ]);
 
         } catch (\Exception $e) {

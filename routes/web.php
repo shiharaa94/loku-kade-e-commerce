@@ -43,6 +43,7 @@ Route::get('/sitemap.xml', [ProductController::class, 'dynamicSitemap'])->name('
 // --- Public API Endpoints ---
 Route::get('/api/featured-products', [ProductController::class, 'publicFeaturedProducts']);
 Route::get('/api/track-order', [OrderController::class, 'publicTrackOrder']);
+Route::post('/api/coupons/validate', [OrderController::class, 'validateCoupon'])->name('coupons.validate');
 Route::get('/fetch-cities', [OrderController::class, 'fetchCities'])->name('utilities.fetchCities');
 
 // --- Secure On-Site Checkout Order Placement ---

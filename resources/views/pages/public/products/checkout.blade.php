@@ -303,6 +303,34 @@
                         <!-- Dynamic items list -->
                         <div id="checkoutItemsListContainer"></div>
 
+                        <!-- Coupon Code Box -->
+                        <div class="mt-3 p-3 rounded border" style="background: #fffaf5; border-color: #fed7aa !important;">
+                            <label for="couponCodeInput" class="form-label mb-2 d-flex align-items-center gap-1" style="font-size: 0.85rem;">
+                                <i class="bi bi-ticket-perforated-fill text-danger"></i> Promo / Coupon Code (කූපන් කේතය)
+                            </label>
+                            <div id="couponInputGroupWrap">
+                                <div class="d-flex gap-2">
+                                    <input type="text" id="couponCodeInput" class="form-control" placeholder="e.g. LK-XXXX-XXXX" maxlength="50" style="text-transform: uppercase; font-weight: 600; letter-spacing: 0.5px;">
+                                    <button type="button" id="btnApplyCoupon" class="btn btn-danger fw-bold px-3" style="background: var(--accent-gradient); border: none; border-radius: 10px; white-space: nowrap;">
+                                        Apply
+                                    </button>
+                                </div>
+                            </div>
+                            <div id="appliedCouponPill" class="mt-2 p-2 px-3 rounded-3" style="display: none; background: #f0fdf4; border: 1.5px solid #86efac;">
+                                <div class="d-flex align-items-center justify-content-between gap-2">
+                                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                                        <i class="bi bi-check-circle-fill text-success"></i>
+                                        <span class="fw-bold text-success" id="appliedCouponCodeText" style="font-family: monospace; font-size: 0.9rem;"></span>
+                                        <span class="badge bg-success" id="appliedCouponLabelBadge" style="font-size: 0.72rem;"></span>
+                                    </div>
+                                    <button type="button" id="btnRemoveCoupon" class="btn btn-sm btn-link text-danger fw-bold text-decoration-none p-0" style="font-size: 0.8rem;">
+                                        Remove
+                                    </button>
+                                </div>
+                            </div>
+                            <div id="couponFeedback" class="small mt-2 d-none" style="font-weight: 600;"></div>
+                        </div>
+
                         <!-- Calculation box -->
                         <div class="p-3 bg-light rounded mt-3 border">
                             <div class="d-flex justify-content-between mb-2 small text-muted">
@@ -316,6 +344,10 @@
                             <div class="d-flex justify-content-between mb-2 small text-muted d-none" id="checkoutDiscountRow">
                                 <span>Multi-Buy Discount:</span>
                                 <span id="checkoutDiscountAmount" class="text-success fw-bold">-Rs. 0.00</span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2 small text-muted d-none" id="checkoutCouponDiscountRow">
+                                <span>Coupon Discount (<span id="checkoutCouponCodeTag" class="fw-bold text-success"></span>):</span>
+                                <span id="checkoutCouponDiscountAmount" class="text-success fw-bold">-Rs. 0.00</span>
                             </div>
                             <hr class="my-2">
                             <div class="d-flex justify-content-between align-items-center">
@@ -357,6 +389,38 @@
     <script>
         $(function() {
             const courierCharge = parseFloat("{{ $courierCharge }}");
+            let appliedCoupon = null;
+
+            function showCouponFeedback(message, isError = false) {
+                const el = $('#couponFeedback');
+                el.removeClass('d-none text-success text-danger text-warning')
+                    .addClass(isError ? 'text-danger' : 'text-success')
+                    .text(message);
+            }
+
+            function clearAppliedCoupon(feedbackMessage = null, isError = false) {
+                appliedCoupon = null;
+                $('#appliedCouponPill').hide();
+                $('#couponInputGroupWrap').show();
+                if (feedbackMessage) {
+                    showCouponFeedback(feedbackMessage, isError);
+                } else {
+                    $('#couponFeedback').addClass('d-none').text('');
+                }
+            }
+
+            function computeCouponDiscount(coupon, amountAfterMultiBuy) {
+                if (!coupon) return 0;
+                const val = Math.max(0, parseFloat(coupon.discount_value) || 0);
+                const type = String(coupon.discount_type || '').toLowerCase().trim();
+                let discount = 0;
+                if (type === 'percentage' || type === 'percent' || type === '%') {
+                    discount = Math.round((amountAfterMultiBuy * (Math.min(val, 100) / 100)) * 100) / 100;
+                } else {
+                    discount = Math.round(val * 100) / 100;
+                }
+                return Math.min(discount, Math.max(0, amountAfterMultiBuy));
+            }
             
             // --- Fetch Sri Lankan Cities dynamically via Select2 ---
             $.ajax({
@@ -463,7 +527,27 @@
                     $('#checkoutDiscountRow').addClass('d-none');
                 }
 
-                const grandTotal = Math.max(0, subtotal - discount);
+                const amountAfterMultiBuy = Math.max(0, subtotal - discount);
+                let couponDiscount = 0;
+
+                if (appliedCoupon) {
+                    if (appliedCoupon.has_min_cart_value && appliedCoupon.min_cart_value > 0 && subtotal < appliedCoupon.min_cart_value) {
+                        const reqAmt = appliedCoupon.min_cart_value.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+                        clearAppliedCoupon(`Coupon removed: minimum cart subtotal of Rs. ${reqAmt} is required.`, true);
+                    } else {
+                        couponDiscount = computeCouponDiscount(appliedCoupon, amountAfterMultiBuy);
+                    }
+                }
+
+                if (appliedCoupon && couponDiscount >= 0) {
+                    $('#checkoutCouponDiscountRow').removeClass('d-none');
+                    $('#checkoutCouponCodeTag').text(appliedCoupon.code);
+                    $('#checkoutCouponDiscountAmount').text('-Rs. ' + couponDiscount.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+                } else {
+                    $('#checkoutCouponDiscountRow').addClass('d-none');
+                }
+
+                const grandTotal = Math.max(0, amountAfterMultiBuy - couponDiscount);
                 $('#checkoutGrandTotal').text('Rs. ' + grandTotal.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}));
 
                 // Meta Pixel InitiateCheckout Event (fires once per checkout session)
@@ -495,6 +579,155 @@
 
             // Initial render
             renderCheckoutSummary();
+
+            // --- Coupon Apply / Remove Handlers with 5-Attempt / 2-Min Cooldown ---
+            const COUPON_LOCK_KEY = 'lokukade_coupon_lock_until';
+            let couponCooldownTimer = null;
+
+            function getRemainingLockSeconds() {
+                const lockUntil = parseInt(localStorage.getItem(COUPON_LOCK_KEY) || '0', 10);
+                if (!lockUntil || lockUntil <= Date.now()) {
+                    localStorage.removeItem(COUPON_LOCK_KEY);
+                    return 0;
+                }
+                return Math.ceil((lockUntil - Date.now()) / 1000);
+            }
+
+            function formatCooldownClock(totalSecs) {
+                const mins = String(Math.floor(totalSecs / 60)).padStart(2, '0');
+                const secs = String(totalSecs % 60).padStart(2, '0');
+                return `${mins}:${secs}`;
+            }
+
+            function startCouponCooldown(seconds, customMsg = null) {
+                const waitSecs = Math.max(1, parseInt(seconds, 10) || 120);
+                localStorage.setItem(COUPON_LOCK_KEY, String(Date.now() + waitSecs * 1000));
+
+                const btn = $('#btnApplyCoupon');
+                const input = $('#couponCodeInput');
+
+                if (couponCooldownTimer) {
+                    clearInterval(couponCooldownTimer);
+                }
+
+                const tick = () => {
+                    const left = getRemainingLockSeconds();
+                    if (left <= 0) {
+                        clearInterval(couponCooldownTimer);
+                        couponCooldownTimer = null;
+                        btn.prop('disabled', false).text('Apply');
+                        input.prop('disabled', false);
+                        if (!appliedCoupon) {
+                            $('#couponFeedback').addClass('d-none').text('');
+                        }
+                        return;
+                    }
+                    btn.prop('disabled', true).text(`Wait ${formatCooldownClock(left)}`);
+                    input.prop('disabled', true);
+                    if (customMsg) {
+                        showCouponFeedback(customMsg, true);
+                    }
+                };
+
+                tick();
+                couponCooldownTimer = setInterval(tick, 1000);
+            }
+
+            // Resume cooldown if user reloads page during 2-minute grace period
+            const existingLock = getRemainingLockSeconds();
+            if (existingLock > 0) {
+                startCouponCooldown(existingLock, 'Too many coupon attempts. Please wait before trying again.');
+            }
+
+            async function applyCouponCode() {
+                const remainingLock = getRemainingLockSeconds();
+                if (remainingLock > 0) {
+                    startCouponCooldown(remainingLock, 'Too many coupon attempts. Please wait before trying again.');
+                    return;
+                }
+
+                const rawCode = $('#couponCodeInput').val().trim().toUpperCase();
+                if (!rawCode) {
+                    showCouponFeedback('Please enter a coupon code.', true);
+                    return;
+                }
+
+                const cart = getLocalCart();
+                if (cart.length === 0) {
+                    showCouponFeedback('Your cart is empty.', true);
+                    return;
+                }
+
+                const btn = $('#btnApplyCoupon');
+                btn.prop('disabled', true).text('Checking...');
+
+                try {
+                    const res = await $.ajax({
+                        url: '{{ route("coupons.validate") }}',
+                        method: 'POST',
+                        data: {
+                            _token: $('input[name="_token"]').val(),
+                            code: rawCode,
+                            items: cart.map(item => ({
+                                quantity: item.quantity,
+                                selling_price: item.selling_price
+                            }))
+                        }
+                    });
+
+                    if (res && res.valid && res.coupon) {
+                        appliedCoupon = res.coupon;
+                        $('#couponCodeInput').val(res.coupon.code);
+                        $('#appliedCouponCodeText').text(res.coupon.code);
+                        $('#appliedCouponLabelBadge').text(res.coupon.label);
+                        $('#appliedCouponPill').show();
+                        $('#couponInputGroupWrap').hide();
+                        showCouponFeedback(res.message || 'Coupon applied successfully!', false);
+                        renderCheckoutSummary();
+                    }
+                } catch (err) {
+                    const data = err.responseJSON || {};
+                    let msg = data.message || 'Unable to validate coupon code.';
+                    const remainingAttempts = typeof data.remaining_attempts === 'number' ? data.remaining_attempts : null;
+                    const retryAfter = typeof data.retry_after === 'number' ? data.retry_after : 0;
+
+                    if (err.status === 429 || remainingAttempts === 0) {
+                        const waitSecs = retryAfter > 0 ? retryAfter : 120;
+                        const lockMsg = err.status === 429
+                            ? msg
+                            : `${msg} Attempt limit reached — please wait 2 minutes before trying again.`;
+                        clearAppliedCoupon(lockMsg, true);
+                        startCouponCooldown(waitSecs, lockMsg);
+                    } else {
+                        if (remainingAttempts !== null) {
+                            msg += ` (${remainingAttempts} attempt${remainingAttempts === 1 ? '' : 's'} left)`;
+                        }
+                        clearAppliedCoupon(msg, true);
+                    }
+                    renderCheckoutSummary();
+                } finally {
+                    if (getRemainingLockSeconds() === 0) {
+                        btn.prop('disabled', false).text('Apply');
+                    }
+                }
+            }
+
+            $('#btnApplyCoupon').on('click', applyCouponCode);
+            $('#couponCodeInput').on('keydown', function(e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    applyCouponCode();
+                }
+            });
+            $('#btnRemoveCoupon').on('click', function() {
+                $('#couponCodeInput').val('');
+                clearAppliedCoupon();
+                const remainingLock = getRemainingLockSeconds();
+                if (remainingLock > 0) {
+                    startCouponCooldown(remainingLock, 'Too many coupon attempts. Please wait before trying again.');
+                }
+                renderCheckoutSummary();
+            });
 
             // --- Payment Method Radio Toggle ---
             $('input[name="payment_type"]').on('change', function() {
@@ -573,6 +806,10 @@
                     }
                 }
 
+                if (appliedCoupon && appliedCoupon.code) {
+                    formData.append('coupon_code', appliedCoupon.code);
+                }
+
                 // Append cart items
                 const cartItems = getLocalCart();
                 let orderSubtotal = 0;
@@ -593,7 +830,9 @@
                 if (totalOrderQty > 1) {
                     orderDiscount = courierCharge * (totalOrderQty - 1);
                 }
-                const finalOrderTotal = Math.max(0, orderSubtotal - orderDiscount);
+                const amountAfterMultiBuy = Math.max(0, orderSubtotal - orderDiscount);
+                const appliedCouponDiscount = appliedCoupon ? computeCouponDiscount(appliedCoupon, amountAfterMultiBuy) : 0;
+                const finalOrderTotal = Math.max(0, amountAfterMultiBuy - appliedCouponDiscount);
 
                 try {
                     const response = await $.ajax({
@@ -611,7 +850,7 @@
                                 content_type: 'product',
                                 content_ids: cartItems.map(item => String(item.product_id)),
                                 num_items: totalOrderQty,
-                                value: finalOrderTotal,
+                                value: parseFloat(response.total_amount ?? finalOrderTotal),
                                 currency: 'LKR',
                                 order_id: response.order_number
                             });
@@ -658,9 +897,14 @@
                     }
                 } catch (err) {
                     console.error(err);
+                    const serverMsg = err.responseJSON?.message || 'Server error, please check details or try again later.';
+                    if (err.status === 422 && appliedCoupon) {
+                        clearAppliedCoupon(serverMsg, true);
+                        renderCheckoutSummary();
+                    }
                     Swal.fire({
                         title: 'An Error Occurred',
-                        text: err.responseJSON?.message || 'Server error, please check details or try again later.',
+                        text: serverMsg,
                         icon: 'error',
                         confirmButtonText: 'OK',
                         confirmButtonColor: '#374151',

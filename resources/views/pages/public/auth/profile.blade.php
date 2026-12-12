@@ -1576,8 +1576,8 @@
             Swal.fire({
                 icon: 'info',
                 iconColor: '#f97316',
-                title: 'Coupons Not Allowed Yet',
-                text: 'Promotional coupons and vouchers are not active at the moment. Please stay tuned for upcoming discount offers!',
+                title: 'Promo Coupons Available',
+                text: 'Have a promo coupon code (e.g. LK-XXXX-XXXX)? You can apply it directly on the Checkout page before confirming your order!',
                 confirmButtonColor: '#ff1944',
                 confirmButtonText: 'OK, Got It',
                 customClass: {

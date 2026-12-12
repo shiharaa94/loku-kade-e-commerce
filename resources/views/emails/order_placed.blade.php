@@ -71,6 +71,10 @@
                             if ($totalQty > 1) {
                                 $discount = $shippingCost * ($totalQty - 1);
                             }
+                            $couponDiscount = (float) ($order->discount ?? 0);
+                            if ($couponDiscount <= 0) {
+                                $couponDiscount = max(0, ($subtotal - $discount) - (float) $order->total_amount);
+                            }
                         @endphp
                         
                         <tr>
@@ -85,6 +89,12 @@
                             <tr>
                                 <td colspan="2" align="right" style="padding: 4px 12px; font-size: 13px; color: #64748b;">Multi-Buy Discount:</td>
                                 <td align="right" style="padding: 4px 12px; font-size: 13px; color: #16a34a; font-weight: 700;">-Rs. {{ number_format($discount, 2) }}</td>
+                            </tr>
+                        @endif
+                        @if($couponDiscount > 0)
+                            <tr>
+                                <td colspan="2" align="right" style="padding: 4px 12px; font-size: 13px; color: #64748b;">Coupon Discount:</td>
+                                <td align="right" style="padding: 4px 12px; font-size: 13px; color: #16a34a; font-weight: 700;">-Rs. {{ number_format($couponDiscount, 2) }}</td>
                             </tr>
                         @endif
                         <tr style="border-top: 1.5px solid #fed7aa;">
