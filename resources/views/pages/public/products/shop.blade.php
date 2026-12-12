@@ -556,6 +556,34 @@
         .mobile-cat-chip i {
             font-size: 0.8rem;
         }
+        .mobile-cat-count {
+            font-size: 0.68rem;
+            font-weight: 700;
+            padding: 1px 6px;
+            border-radius: 99px;
+            background: rgba(15, 23, 42, 0.08);
+            color: #475569;
+            line-height: 1.3;
+        }
+        .mobile-cat-chip.active .mobile-cat-count,
+        .mobile-cat-chip:hover .mobile-cat-count {
+            background: rgba(220, 38, 38, 0.14);
+            color: #dc2626;
+        }
+        .sidebar-cat-count {
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 99px;
+            background: #f1f5f9;
+            color: #475569;
+            flex-shrink: 0;
+            margin-left: 8px;
+        }
+        .sidebar-cat-link.active .sidebar-cat-count {
+            background: #fee2e2;
+            color: #dc2626;
+        }
 
         /* ========================================
            MOBILE APP-STYLE OVERRIDES (≤767px)
@@ -752,14 +780,14 @@
             <div class="mobile-cat-carousel-wrap">
                 <a href="{{ route('products.shop') }}?sort={{ $sort }}"
                    class="mobile-cat-chip mobile-cat-fixed {{ empty($selectedCategory) ? 'active' : '' }}">
-                    <i class="bi bi-grid-3x3-gap-fill"></i> All
+                    <i class="bi bi-grid-3x3-gap-fill"></i> All <span class="mobile-cat-count">{{ $totalVisibleProductsCount }}</span>
                 </a>
                 <div class="mobile-cat-scroll-area">
                     <div class="mobile-cat-chips-row" id="mobileCatScroll">
                         @foreach($categories as $cat)
                             <a href="{{ route('products.shop') }}?category={{ $cat->id }}&sort={{ $sort }}"
                                class="mobile-cat-chip {{ (string)$selectedCategory === (string)$cat->id ? 'active' : '' }}">
-                                <i class="{{ $cat->icon_class }}"></i> {{ $cat->name }}
+                                <i class="{{ $cat->icon_class }}"></i> {{ $cat->name }} <span class="mobile-cat-count">{{ $cat->visible_products_count }}</span>
                             </a>
                         @endforeach
                     </div>
@@ -1036,17 +1064,19 @@
                     </h3>
                     <ul class="list-unstyled mb-0" style="display: flex; flex-direction: column; gap: 0.25rem;">
                         <li>
-                            <a href="{{ route('products.shop') }}?sort={{ $sort }}" class="d-flex align-items-center justify-content-between p-2 rounded text-decoration-none {{ empty($selectedCategory) ? 'bg-light text-danger fw-bold' : 'text-secondary' }}" style="font-size: 0.88rem; transition: var(--transition-smooth); font-family: 'Outfit', sans-serif;">
+                            <a href="{{ route('products.shop') }}?sort={{ $sort }}" class="sidebar-cat-link d-flex align-items-center justify-content-between p-2 rounded text-decoration-none {{ empty($selectedCategory) ? 'active bg-light text-danger fw-bold' : 'text-secondary' }}" style="font-size: 0.88rem; transition: var(--transition-smooth); font-family: 'Outfit', sans-serif;">
                                 <span>All Categories</span>
+                                <span class="sidebar-cat-count">{{ $totalVisibleProductsCount }}</span>
                             </a>
                         </li>
                         @foreach($categories as $cat)
                             <li>
-                                <a href="{{ route('products.shop') }}?category={{ $cat->id }}&sort={{ $sort }}" class="d-flex align-items-center justify-content-between p-2 rounded text-decoration-none {{ (string)$selectedCategory === (string)$cat->id ? 'bg-light text-danger fw-bold' : 'text-secondary' }}" style="font-size: 0.88rem; transition: var(--transition-smooth); font-family: 'Outfit', sans-serif;">
-                                    <div class="d-flex align-items-center gap-2">
-                                        <i class="{{ $cat->icon_class }}" style="font-size: 1rem;"></i>
+                                <a href="{{ route('products.shop') }}?category={{ $cat->id }}&sort={{ $sort }}" class="sidebar-cat-link d-flex align-items-center justify-content-between p-2 rounded text-decoration-none {{ (string)$selectedCategory === (string)$cat->id ? 'active bg-light text-danger fw-bold' : 'text-secondary' }}" style="font-size: 0.88rem; transition: var(--transition-smooth); font-family: 'Outfit', sans-serif;">
+                                    <div class="d-flex align-items-center gap-2" style="min-width: 0;">
+                                        <i class="{{ $cat->icon_class }}" style="font-size: 1rem; flex-shrink: 0;"></i>
                                         <span>{{ $cat->name }}</span>
                                     </div>
+                                    <span class="sidebar-cat-count">{{ $cat->visible_products_count }}</span>
                                 </a>
                             </li>
                         @endforeach

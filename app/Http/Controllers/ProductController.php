@@ -407,7 +407,8 @@ class ProductController extends Controller
                 ->get();
         }
 
-        $categories = \App\Models\Category::orderBy('name')->get();
+        $categories = \App\Models\Category::withVisibleProductsCount()->orderBy('name')->get();
+        $totalVisibleProductsCount = Product::where('is_catalog_visible', true)->count();
 
         return view('pages.public.products.shop', [
             'products' => $products,
@@ -418,6 +419,7 @@ class ProductController extends Controller
             'search' => $search,
             'sort' => $sort,
             'categories' => $categories,
+            'totalVisibleProductsCount' => $totalVisibleProductsCount,
             'selectedCategory' => $selectedCategory,
         ]);
     }

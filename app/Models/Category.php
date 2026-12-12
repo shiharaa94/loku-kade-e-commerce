@@ -24,6 +24,16 @@ class Category extends Model
     }
 
     /**
+     * Scope to include the count of catalog-visible products per category.
+     */
+    public function scopeWithVisibleProductsCount($query)
+    {
+        return $query->withCount([
+            'products as visible_products_count' => fn ($q) => $q->where('is_catalog_visible', true),
+        ]);
+    }
+
+    /**
      * Get sanitized Bootstrap icon class string (e.g. 'bi bi-briefcase-fill')
      */
     public function getIconClassAttribute(): string

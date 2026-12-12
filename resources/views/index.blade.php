@@ -830,7 +830,7 @@
 
   <!-- --- DYNAMIC CATEGORIES GRID --- -->
   @php
-    $homeCategories = \App\Models\Category::orderBy('name')->get();
+    $homeCategories = \App\Models\Category::withVisibleProductsCount()->orderBy('name')->get();
   @endphp
   @if($homeCategories->isNotEmpty())
   <section class="categories-section" id="categoriesSection" style="padding: 4rem 0 2rem; background: #f9fafb; border-bottom: 1px solid #e5e7eb;">
@@ -842,11 +842,12 @@
 
       <div class="categories-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 1rem;">
         @foreach($homeCategories as $cat)
-          <a href="{{ route('products.shop') }}?category={{ $cat->id }}" class="category-card reveal active" aria-label="Browse category: {{ $cat->name }}" style="background: #ffffff; border: 1px solid #e5e7eb; border-radius: var(--border-radius-md); padding: 1.5rem 1rem; text-align: center; text-decoration: none; color: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; box-shadow: var(--shadow-sm); cursor: pointer;">
+          <a href="{{ route('products.shop') }}?category={{ $cat->id }}" class="category-card reveal active" aria-label="Browse category: {{ $cat->name }}" style="background: #ffffff; border: 1px solid #e5e7eb; border-radius: var(--border-radius-md); padding: 1.35rem 0.9rem; text-align: center; text-decoration: none; color: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.55rem; box-shadow: var(--shadow-sm); cursor: pointer;">
             <div class="category-icon-wrap" style="width: 50px; height: 50px; border-radius: 50%; background: linear-gradient(135deg, #fff5f5 0%, #fffbeb 100%); border: 1px solid #fee2e2; display: flex; align-items: center; justify-content: center; color: #dc2626; font-size: 1.5rem; transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;">
               <i class="{{ $cat->icon_class }}"></i>
             </div>
             <span class="category-name" style="font-size: 0.82rem; font-weight: 600; color: #1e293b; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; height: 2.6em;">{{ $cat->name }}</span>
+            <span style="font-size: 0.72rem; font-weight: 700; color: #64748b; background: #f1f5f9; padding: 2px 9px; border-radius: 99px;">{{ $cat->visible_products_count }} {{ $cat->visible_products_count === 1 ? 'item' : 'items' }}</span>
           </a>
         @endforeach
       </div>
