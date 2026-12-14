@@ -147,6 +147,72 @@
         .btn-remove-checkout-item:hover i {
             color: #dc2626 !important;
         }
+
+        /* Responsive Checkout Grid: Mobile shows Delivery -> Summary -> Payment at bottom; Desktop keeps 2-column layout */
+        .checkout-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .checkout-delivery-card {
+            order: 1;
+        }
+
+        .checkout-summary-card {
+            order: 2;
+        }
+
+        .checkout-payment-card {
+            order: 3;
+        }
+
+        @media (min-width: 768px) {
+            .checkout-grid {
+                display: grid;
+                grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+                gap: 1.5rem;
+                align-items: start;
+            }
+
+            .checkout-delivery-card {
+                order: initial;
+                grid-column: 1;
+                grid-row: 1;
+            }
+
+            .checkout-payment-card {
+                order: initial;
+                grid-column: 1;
+                grid-row: 2;
+            }
+
+            .checkout-summary-card {
+                order: initial;
+                grid-column: 2;
+                grid-row: 1 / span 2;
+            }
+        }
+
+        @media (max-width: 991.98px) {
+            .checkout-page-wrapper {
+                margin-top: 98px;
+                padding-bottom: 5rem;
+            }
+        }
+
+        @media (max-width: 767.98px) {
+            .checkout-header {
+                padding: 1.35rem 1rem;
+                margin-bottom: 1.25rem;
+            }
+            .checkout-header h1 {
+                font-size: 1.55rem;
+            }
+            .checkout-card {
+                padding: 1.25rem;
+            }
+        }
     </style>
 @endsection
 
@@ -161,13 +227,12 @@
         </div>
 
         <div id="checkoutContent" style="display: none;">
-            <div class="row g-4">
+            <div class="checkout-grid">
                 
-                <!-- Left Column: Delivery Form -->
-                <div class="col-12 col-md-7">
-                    <div class="checkout-card">
-                        <h3><i class="bi bi-geo-alt-fill text-danger me-2"></i> 1. Delivery &amp; Customer Details</h3>
-                        <form id="checkoutSubmitForm" enctype="multipart/form-data">
+                <!-- 1. Delivery Details Card -->
+                <div class="checkout-card checkout-delivery-card">
+                    <h3><i class="bi bi-geo-alt-fill text-danger me-2"></i> 1. Delivery &amp; Customer Details</h3>
+                    <form id="checkoutSubmitForm" enctype="multipart/form-data">
                             @csrf
                             <input type="hidden" name="shipping_type" value="Courier">
                             
@@ -213,9 +278,9 @@
                         </form>
                     </div>
 
-                    <!-- Payment Method Section -->
-                    <div class="checkout-card mt-3">
-                        <h3><i class="bi bi-credit-card-fill text-danger me-2"></i> 2. Payment Method</h3>
+                <!-- 3. Payment Method Card (Bottom on Mobile, Bottom-Left on Desktop) -->
+                <div class="checkout-card checkout-payment-card">
+                    <h3><i class="bi bi-credit-card-fill text-danger me-2"></i> 3. Payment Method</h3>
 
                         <!-- Radio Buttons -->
                         <div class="d-flex gap-3 flex-wrap mt-1 mb-3">
@@ -286,19 +351,17 @@
                             </div>
                         </div>
 
-                        <!-- Submit Button -->
-                        <div class="mt-4">
-                            <button type="submit" form="checkoutSubmitForm" id="btnSubmitCheckout" class="btn-submit-order">
-                                <i class="bi bi-bag-check-fill me-2"></i> <span id="btnSubmitText">Confirm Cash on Delivery Order</span>
-                            </button>
-                        </div>
+                    <!-- Submit Button -->
+                    <div class="mt-4">
+                        <button type="submit" form="checkoutSubmitForm" id="btnSubmitCheckout" class="btn-submit-order">
+                            <i class="bi bi-bag-check-fill me-2"></i> <span id="btnSubmitText">Confirm Cash on Delivery Order</span>
+                        </button>
                     </div>
                 </div>
 
-                <!-- Right Column: Order Items Summary -->
-                <div class="col-12 col-md-5">
-                    <div class="checkout-card">
-                        <h3><i class="bi bi-cart3 text-danger me-2"></i> 2. Order Summary</h3>
+                <!-- 2. Order Summary Card (Middle on Mobile, Top-Right on Desktop) -->
+                <div class="checkout-card checkout-summary-card">
+                    <h3><i class="bi bi-cart3 text-danger me-2"></i> 2. Order Summary</h3>
                         
                         <!-- Dynamic items list -->
                         <div id="checkoutItemsListContainer"></div>
@@ -349,11 +412,10 @@
                                 <span>Coupon Discount (<span id="checkoutCouponCodeTag" class="fw-bold text-success"></span>):</span>
                                 <span id="checkoutCouponDiscountAmount" class="text-success fw-bold">-Rs. 0.00</span>
                             </div>
-                            <hr class="my-2">
-                            <div class="d-flex justify-content-between align-items-center">
-                                <span class="fw-bold">Total Amount to Pay:</span>
-                                <strong class="text-danger fs-5" id="checkoutGrandTotal">Rs. 0.00</strong>
-                            </div>
+                        <hr class="my-2">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="fw-bold">Total Amount to Pay:</span>
+                            <strong class="text-danger fs-5" id="checkoutGrandTotal">Rs. 0.00</strong>
                         </div>
                     </div>
                 </div>
