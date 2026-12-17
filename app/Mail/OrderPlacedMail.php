@@ -14,13 +14,17 @@ class OrderPlacedMail extends Mailable
     use Queueable, SerializesModels;
 
     public $order;
+    public $multiBuyDiscount;
+    public $couponDiscount;
 
     /**
      * Create a new message instance.
      */
-    public function __construct(OrderHeader $order)
+    public function __construct(OrderHeader $order, ?float $multiBuyDiscount = null, ?float $couponDiscount = null)
     {
         $this->order = $order;
+        $this->multiBuyDiscount = $multiBuyDiscount;
+        $this->couponDiscount = $couponDiscount;
     }
 
     /**

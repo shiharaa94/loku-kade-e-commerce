@@ -371,7 +371,7 @@ class OrderController extends Controller
                 'customer_pri_mobile' => $request->customer_pri_mobile,
                 'customer_sec_mobile' => $request->customer_sec_mobile,
                 'total_amount'        => $totalAmount,
-                'discount'            => round($couponDiscount, 2),
+                'discount'            => round($multiBuyDiscount + $couponDiscount, 2),
                 'agent_id'            => $defaultAgentId,
                 'courier_status'      => 'Pending',
                 'payment_type'        => $request->payment_type ?? 'COD',
@@ -468,7 +468,7 @@ class OrderController extends Controller
                 EmailLog::sendAndLog(
                     EmailLog::TYPE_ORDER_PLACED,
                     $order->customer_email,
-                    new \App\Mail\OrderPlacedMail($order),
+                    new \App\Mail\OrderPlacedMail($order, $multiBuyDiscount, $couponDiscount),
                     $orderNumber,
                     'Loku Kade - Your Order #' . $orderNumber . ' has been Placed!',
                     $order->tracking_number,
@@ -477,11 +477,13 @@ class OrderController extends Controller
             }
 
             return response()->json([
-                'status'          => 200,
-                'message'         => 'Order Placed Successfully',
-                'order_number'    => $orderNumber,
-                'total_amount'    => $totalAmount,
-                'coupon_discount' => $couponDiscount,
+                'status'             => 200,
+                'message'            => 'Order Placed Successfully',
+                'order_number'       => $orderNumber,
+                'total_amount'       => $totalAmount,
+                'multi_buy_discount' => $multiBuyDiscount,
+                'coupon_discount'    => $couponDiscount,
+                'discount'           => round($multiBuyDiscount + $couponDiscount, 2),
             ]);
 
         } catch (\Exception $e) {

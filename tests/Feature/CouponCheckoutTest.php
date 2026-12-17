@@ -357,10 +357,68 @@ class CouponCheckoutTest extends TestCase
         ]);
 
         $res->assertOk()->assertJson([
-            'status'          => 200,
-            'total_amount'    => 2475,
-            'coupon_discount' => 275,
+            'status'             => 200,
+            'total_amount'       => 2475,
+            'multi_buy_discount' => 250,
+            'coupon_discount'    => 275,
+            'discount'           => 525,
         ]);
+
+        $this->assertDatabaseHas('order_headers', [
+            'order_number' => 'ORD-W-0001',
+            'total_amount' => 2475.00,
+            'discount'     => 525.00,
+        ]);
+    }
+
+    public function test_multi_buy_discount_saves_to_order_header_discount_column_without_coupon(): void
+    {
+        Mail::fake();
+        [$product, $stock] = $this->seedProduct(1480.00, 10);
+
+        Configuration::create(['key' => 'web_discount_enabled', 'value' => '1']);
+        Configuration::create(['key' => 'web_discount_type', 'value' => 'fixed']);
+        Configuration::create(['key' => 'web_discount_value', 'value' => '250']);
+        Configuration::create(['key' => 'web_discount_min_amount', 'value' => '0']);
+
+        // Qty 2 @ 1480 = 2960 subtotal. Multi-buy discount = 250 -> total = 2710.
+        $res = $this->postJson(route('orders.store'), [
+            'customer_name'       => 'Shihara Anjana',
+            'customer_email'      => 'shihara@example.com',
+            'customer_address'    => 'No 19, Kantale',
+            'customer_city'       => 'Kantale',
+            'customer_pri_mobile' => '0788065687',
+            'shipping_type'       => 'Courier',
+            'payment_type'        => 'COD',
+            'items'               => [
+                [
+                    'product_id'    => $product->id,
+                    'stock_id'      => $stock->id,
+                    'quantity'      => 2,
+                    'selling_price' => 1480.00,
+                ],
+            ],
+        ]);
+
+        $res->assertOk()->assertJson([
+            'status'             => 200,
+            'total_amount'       => 2710,
+            'multi_buy_discount' => 250,
+            'coupon_discount'    => 0,
+            'discount'           => 250,
+        ]);
+
+        $this->assertDatabaseHas('order_headers', [
+            'order_number' => 'ORD-W-0001',
+            'total_amount' => 2710.00,
+            'discount'     => 250.00,
+        ]);
+
+        $order = OrderHeader::where('order_number', 'ORD-W-0001')->first();
+        $html = (new \App\Mail\OrderPlacedMail($order->load('details')))->render();
+        $this->assertStringContainsString('Multi-Buy Discount:', $html);
+        $this->assertStringContainsString('-Rs. 250.00', $html);
+        $this->assertStringNotContainsString('Coupon Discount:', $html);
     }
 
     public function test_web_discount_configuration_respects_enabled_type_and_min_amount(): void

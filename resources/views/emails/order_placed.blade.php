@@ -64,8 +64,32 @@
                             foreach($order->details as $d) {
                                 $subtotal += $d->quantity * $d->selling_price;
                             }
-                            $couponDiscount = (float) ($order->discount ?? 0);
-                            $discount = max(0, round($subtotal - (float) $order->total_amount - $couponDiscount, 2));
+
+                            if (isset($multiBuyDiscount) && isset($couponDiscount)) {
+                                $discount = max(0, round((float) $multiBuyDiscount, 2));
+                                $couponDiscountVal = max(0, round((float) $couponDiscount, 2));
+                            } else {
+                                $order->loadMissing('coupon');
+                                $totalDiscount = max(0, round($subtotal - (float) $order->total_amount, 2));
+                                $coupon = $order->coupon;
+                                if ($coupon) {
+                                    $type = strtolower(trim((string) $coupon->discount_type));
+                                    $val = max(0.0, (float) $coupon->discount_value);
+                                    if ($type === 'percentage' || $type === 'percent' || $type === '%') {
+                                        $pct = min($val, 100.0) / 100.0;
+                                        $amountAfterMultiBuy = ($pct > 0 && $pct < 1)
+                                            ? round((float) $order->total_amount / (1 - $pct), 2)
+                                            : $subtotal;
+                                        $couponDiscountVal = $coupon->calculateDiscount($amountAfterMultiBuy);
+                                    } else {
+                                        $couponDiscountVal = min(round($val, 2), $totalDiscount);
+                                    }
+                                    $discount = max(0, round($totalDiscount - $couponDiscountVal, 2));
+                                } else {
+                                    $couponDiscountVal = 0.0;
+                                    $discount = $totalDiscount > 0 ? $totalDiscount : (float) ($order->discount ?? 0);
+                                }
+                            }
                         @endphp
                         
                         <tr>
@@ -82,10 +106,10 @@
                                 <td align="right" style="padding: 4px 12px; font-size: 13px; color: #16a34a; font-weight: 700;">-Rs. {{ number_format($discount, 2) }}</td>
                             </tr>
                         @endif
-                        @if($couponDiscount > 0)
+                        @if($couponDiscountVal > 0)
                             <tr>
                                 <td colspan="2" align="right" style="padding: 4px 12px; font-size: 13px; color: #64748b;">Coupon Discount:</td>
-                                <td align="right" style="padding: 4px 12px; font-size: 13px; color: #16a34a; font-weight: 700;">-Rs. {{ number_format($couponDiscount, 2) }}</td>
+                                <td align="right" style="padding: 4px 12px; font-size: 13px; color: #16a34a; font-weight: 700;">-Rs. {{ number_format($couponDiscountVal, 2) }}</td>
                             </tr>
                         @endif
                         <tr style="border-top: 1.5px solid #fed7aa;">
