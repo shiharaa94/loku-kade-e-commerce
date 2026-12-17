@@ -1198,6 +1198,9 @@
             }
             saveCart(cart);
             renderCart();
+            if (typeof window.onCartUpdated === 'function') {
+                window.onCartUpdated();
+            }
         };
 
         // Remove item from cart
@@ -1206,6 +1209,9 @@
             cart = cart.filter(item => item.product_id !== productId);
             saveCart(cart);
             renderCart();
+            if (typeof window.onCartUpdated === 'function') {
+                window.onCartUpdated();
+            }
         };
 
         // Update the header cart badge count

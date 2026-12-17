@@ -148,6 +148,54 @@
             color: #dc2626 !important;
         }
 
+        .checkout-qty-control {
+            display: inline-flex;
+            align-items: center;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            background: #ffffff;
+            overflow: hidden;
+            margin-top: 0.4rem;
+        }
+
+        .checkout-qty-btn {
+            border: none;
+            background: #f9fafb;
+            color: var(--text-dark);
+            width: 28px;
+            height: 26px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: background 0.15s ease, color 0.15s ease;
+            padding: 0;
+        }
+
+        .checkout-qty-btn:hover:not(:disabled) {
+            background: #fee2e2;
+            color: var(--accent);
+        }
+
+        .checkout-qty-btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        .checkout-qty-val {
+            min-width: 30px;
+            text-align: center;
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: var(--text-dark);
+            padding: 0 6px;
+            border-left: 1px solid #e5e7eb;
+            border-right: 1px solid #e5e7eb;
+            line-height: 26px;
+        }
+
         /* Responsive Checkout Grid: Mobile shows Delivery -> Summary -> Payment at bottom; Desktop keeps 2-column layout */
         .checkout-grid {
             display: flex;
@@ -548,8 +596,12 @@
                 let totalQty = 0;
 
                 cart.forEach(item => {
-                    subtotal += item.selling_price * item.quantity;
-                    totalQty += item.quantity;
+                    const unitPrice = parseFloat(item.selling_price) || 0;
+                    const currentQty = Math.max(1, parseInt(item.quantity, 10) || 1);
+                    const allowedMax = parseInt(item.max_qty, 10) || 999;
+
+                    subtotal += unitPrice * currentQty;
+                    totalQty += currentQty;
 
                     const imageHtml = item.image 
                         ? `<img src="${item.image}" alt="${item.product_name}" class="checkout-item-img">`
@@ -561,7 +613,12 @@
                             <div class="checkout-item-details">
                                 <h4 class="checkout-item-name">${item.product_name}</h4>
                                 <div class="checkout-item-meta">
-                                    Qty: <strong>${item.quantity}</strong> &times; Rs. ${item.selling_price.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
+                                    Rs. ${unitPrice.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} each
+                                </div>
+                                <div class="checkout-qty-control">
+                                    <button type="button" class="checkout-qty-btn" aria-label="Decrease quantity" onclick="window.updateCheckoutItemQty(${item.product_id}, -1)" ${currentQty <= 1 ? 'disabled' : ''}>&minus;</button>
+                                    <span class="checkout-qty-val">${currentQty}</span>
+                                    <button type="button" class="checkout-qty-btn" aria-label="Increase quantity" onclick="window.updateCheckoutItemQty(${item.product_id}, 1)" ${currentQty >= allowedMax ? 'disabled' : ''}>+</button>
                                 </div>
                             </div>
                             <div class="d-flex flex-column align-items-end justify-content-between" style="min-width: 100px;">
@@ -569,7 +626,7 @@
                                     <i class="bi bi-trash fs-5 text-secondary"></i>
                                 </button>
                                 <div class="fw-bold text-dark small mt-1">
-                                    Rs. ${(item.selling_price * item.quantity).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
+                                    Rs. ${(unitPrice * currentQty).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
                                 </div>
                             </div>
                         </div>
@@ -626,10 +683,48 @@
                 }
             }
 
-            // Define global remove handler
+            // Define global qty & remove handlers
+            window.updateCheckoutItemQty = function(productId, delta) {
+                let cart = getLocalCart();
+                const item = cart.find(i => String(i.product_id) === String(productId));
+                if (!item) return;
+
+                const currentQty = Math.max(1, parseInt(item.quantity, 10) || 1);
+                const allowedMax = parseInt(item.max_qty, 10) || 999;
+                const newQty = currentQty + delta;
+
+                if (newQty < 1) {
+                    return;
+                }
+
+                if (newQty > allowedMax) {
+                    if (typeof Swal !== 'undefined') {
+                        Swal.fire({
+                            title: 'Stock Limit',
+                            text: 'Only ' + allowedMax + ' unit(s) available in stock for this product.',
+                            icon: 'warning',
+                            confirmButtonColor: '#e12a1a',
+                            background: '#fffcf9',
+                            color: '#111827'
+                        });
+                    }
+                    return;
+                }
+
+                item.quantity = newQty;
+
+                if (window.saveCart) {
+                    window.saveCart(cart);
+                } else {
+                    localStorage.setItem('lokukade_cart', JSON.stringify(cart));
+                }
+
+                renderCheckoutSummary();
+            };
+
             window.removeCheckoutItem = function(productId) {
                 let cart = getLocalCart();
-                cart = cart.filter(item => item.product_id !== productId);
+                cart = cart.filter(item => String(item.product_id) !== String(productId));
                 
                 if (window.saveCart) {
                     window.saveCart(cart);
@@ -639,6 +734,8 @@
                 
                 renderCheckoutSummary();
             };
+
+            window.onCartUpdated = renderCheckoutSummary;
 
             // Initial render
             renderCheckoutSummary();
