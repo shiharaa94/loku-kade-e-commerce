@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Mail\OrderDeliveredReviewMail;
 use App\Models\EmailLog;
+use App\Models\OrderDetails;
 use App\Models\OrderHeader;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Schema\Blueprint;
@@ -19,6 +20,7 @@ class SendOrderDeliveredReviewEmailsTest extends TestCase
         parent::setUp();
 
         Schema::dropIfExists('email_logs');
+        Schema::dropIfExists('order_details');
         Schema::dropIfExists('order_headers');
 
         Schema::create('order_headers', function (Blueprint $table) {
@@ -52,6 +54,22 @@ class SendOrderDeliveredReviewEmailsTest extends TestCase
 
         $migration = require database_path('migrations/2026_12_08_000001_create_email_logs_table.php');
         $migration->up();
+
+        Schema::create('order_details', function (Blueprint $table) {
+            $table->id();
+            $table->string('order_number', 64)->index();
+            $table->unsignedBigInteger('product_id')->nullable();
+            $table->unsignedBigInteger('stock_id')->nullable();
+            $table->string('product_name')->nullable();
+            $table->decimal('cost_price', 10, 2)->default(0);
+            $table->decimal('selling_price', 10, 2)->default(0);
+            $table->integer('quantity')->default(1);
+            $table->decimal('amount', 12, 2)->default(0);
+            $table->unsignedBigInteger('agent_id')->default(1);
+            $table->tinyInteger('exchange')->default(0);
+            $table->string('exchange_reason')->nullable();
+            $table->timestamps();
+        });
     }
 
     public function test_it_sends_delivered_review_email_once_even_when_updated_via_raw_db_and_never_duplicates(): void
@@ -71,11 +89,28 @@ class SendOrderDeliveredReviewEmailsTest extends TestCase
             'updated_at'        => now(),
         ]);
 
+        DB::table('order_details')->insert([
+            'order_number'  => 'ORD-W-0201',
+            'product_name'  => 'Vintage T9 Hair Trimmer',
+            'selling_price' => 1480.00,
+            'quantity'      => 2,
+            'amount'        => 2960.00,
+            'agent_id'      => 1,
+            'created_at'    => now(),
+            'updated_at'    => now(),
+        ]);
+
         // First run sends the email, generates secure_token if missing, and logs it
         $this->artisan('orders:send-delivered-review-emails')->assertExitCode(0);
 
         Mail::assertSent(OrderDeliveredReviewMail::class, 1);
         Mail::assertSent(OrderDeliveredReviewMail::class, function (OrderDeliveredReviewMail $mail) {
+            $rendered = $mail->render();
+            $this->assertStringContainsString('ORD-W-0201', $rendered);
+            $this->assertStringContainsString('Vintage T9 Hair Trimmer', $rendered);
+            $this->assertStringContainsString('Submit Product Reviews', $rendered);
+            $this->assertStringContainsString('ඇණවුම සාර්ථකව ඔබ වෙත ලැබී ඇත', $rendered);
+
             return $mail->hasTo('kasun@example.com')
                 && $mail->order->order_number === 'ORD-W-0201'
                 && !empty($mail->order->secure_token);

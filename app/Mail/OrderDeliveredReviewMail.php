@@ -8,19 +8,32 @@ use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Schema;
 
 class OrderDeliveredReviewMail extends Mailable
 {
     use Queueable, SerializesModels;
 
     public $order;
+    public string $reviewUrl;
+    public string $trackOrderUrl;
 
     /**
      * Create a new message instance.
      */
     public function __construct(OrderHeader $order)
     {
+        if (Schema::hasTable('order_details')) {
+            $order->loadMissing('details');
+        }
+
         $this->order = $order;
+        $this->reviewUrl = !empty($order->secure_token)
+            ? url('/orders/review/' . $order->secure_token)
+            : url('/shop');
+        $this->trackOrderUrl = !empty($order->secure_token)
+            ? url('/orders/track/' . $order->secure_token)
+            : url('/shop');
     }
 
     /**
