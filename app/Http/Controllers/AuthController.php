@@ -14,6 +14,7 @@ use App\Models\User;
  use Illuminate\Support\Facades\Session;
  use Illuminate\Support\Facades\Http;
  use Illuminate\Support\Facades\Log;
+ use Illuminate\Support\Facades\RateLimiter;
  use Illuminate\Support\Str;
  
  class AuthController extends Controller
@@ -114,13 +115,16 @@ use App\Models\User;
             ->first();
  
          if (!$user) {
-             return back()->withErrors(['email' => 'No user registered with this email address.']);
+             session(['reset_email' => $request->email]);
+             return redirect()->route('password.verify')->with('success', 'If an account exists for that email, a verification OTP has been sent.');
          }
- 
-         $otp = rand(100000, 999999);
+
+         $otp = random_int(100000, 999999);
          $user->otp = $otp;
          $user->otp_expires_at = now()->addMinutes(15);
          $user->save();
+
+         RateLimiter::clear('otp-verify:' . strtolower($user->email) . '|' . ($request->ip() ?? 'unknown'));
  
          $sent = EmailLog::sendAndLog(
              EmailLog::TYPE_PASSWORD_RESET_OTP,
@@ -135,7 +139,7 @@ use App\Models\User;
          }
  
          session(['reset_email' => $user->email]);
-         return redirect()->route('password.verify')->with('success', 'A verification OTP has been sent to your email.');
+         return redirect()->route('password.verify')->with('success', 'If an account exists for that email, a verification OTP has been sent.');
      }
  
      public function showVerifyOtp()
@@ -155,14 +159,33 @@ use App\Models\User;
              return redirect()->route('password.request');
          }
  
+         $rateKey = 'otp-verify:' . strtolower((string) $email) . '|' . ($request->ip() ?? 'unknown');
+         if (RateLimiter::tooManyAttempts($rateKey, 5)) {
+             User::where('email', $email)->whereIn('role_id', [2, 6])->update([
+                 'otp' => null,
+                 'otp_expires_at' => null,
+             ]);
+             return back()->withErrors(['otp' => 'Too many invalid OTP attempts. Please request a new OTP.']);
+         }
+
          $user = User::where('email', $email)
              ->where('otp', $request->otp)
              ->where('otp_expires_at', '>', now())
              ->first();
- 
+
          if (!$user) {
+             RateLimiter::hit($rateKey, 900);
+             if (RateLimiter::tooManyAttempts($rateKey, 5)) {
+                 User::where('email', $email)->whereIn('role_id', [2, 6])->update([
+                     'otp' => null,
+                     'otp_expires_at' => null,
+                 ]);
+                 return back()->withErrors(['otp' => 'Too many invalid OTP attempts. Please request a new OTP.']);
+             }
              return back()->withErrors(['otp' => 'The OTP is invalid or has expired.']);
          }
+
+         RateLimiter::clear($rateKey);
  
          session(['otp_verified_email' => $email]);
          return redirect()->route('password.reset')->with('success', 'OTP verified successfully. You can now reset your password.');

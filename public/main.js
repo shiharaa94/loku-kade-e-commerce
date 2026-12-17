@@ -2,6 +2,16 @@
  * Loku Kade Landing Page - Interactive Logic
  */
 
+// Shared HTML escaping helper to prevent DOM XSS when rendering dynamic data
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 // Global product image error handler — must be defined BEFORE DOMContentLoaded
 // so onerror attributes in static HTML can call it immediately on page load.
 window.handleImageError = function(img) {
@@ -238,9 +248,12 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         // Dynamic Image or Placeholder
+        const safeProductName = escapeHtml(product.product_name);
+        const safeImgUrl = escapeHtml(imgUrl || '');
+        const safeProductUrl = escapeHtml(productUrl);
         let imageHtml = '';
         if (imgUrl && imgUrl.trim() !== '') {
-          imageHtml = `<img src="${imgUrl}" alt="${product.product_name}" onerror="handleImageError(this)">`;
+          imageHtml = `<img src="${safeImgUrl}" alt="${safeProductName}" onerror="handleImageError(this)">`;
         } else {
           imageHtml = `
             <div class="product-placeholder">
@@ -316,18 +329,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
         let cartBtnHtml = '';
         if (inStock) {
+          const cartPayload = escapeHtml(JSON.stringify({
+            product_id: product.id,
+            stock_id: product.best_stock_id || null,
+            product_name: String(product.product_name || ''),
+            selling_price: parseFloat(product.discounted_price || product.price || 0),
+            quantity: 1,
+            image: imgUrl || '',
+            max_qty: parseInt(product.total_quantity || 999)
+          }));
           cartBtnHtml = `
-            <button type="button" class="circle-action-btn" 
+            <button type="button" class="circle-action-btn js-main-add-to-cart"
                     style="width: 32px; height: 32px; border-radius: 50%; border: none; background: #374151; color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0 !important; line-height: 1 !important;"
-                    onclick="window.addToCart({
-                      product_id: ${product.id},
-                      stock_id: ${product.best_stock_id || 'null'},
-                      product_name: '${product.product_name.replace(/'/g, "\\'")}',
-                      selling_price: ${parseFloat(product.discounted_price || product.price || 0)},
-                      quantity: 1,
-                      image: '${imgUrl || ''}',
-                      max_qty: ${parseInt(product.total_quantity || 999)}
-                    })"
+                    data-cart-item="${cartPayload}"
                     data-tooltip="Add to Cart">
               <i class="bi bi-cart-plus-fill"></i>
             </button>
@@ -335,15 +349,15 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         card.innerHTML = `
-          <a href="${productUrl}" class="product-media text-decoration-none d-block">
+          <a href="${safeProductUrl}" class="product-media text-decoration-none d-block">
             ${discountBadge}
             ${imageHtml}
           </a>
           <div class="product-details">
             <span class="product-category">Featured</span>
             <h3 class="product-title">
-              <a href="${productUrl}" class="text-decoration-none text-dark d-block" style="color: inherit;">
-                ${product.product_name}
+              <a href="${safeProductUrl}" class="text-decoration-none text-dark d-block" style="color: inherit;">
+                ${safeProductName}
               </a>
             </h3>
             <div class="price-container">
@@ -495,8 +509,12 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             // Masked name or placeholder
-            const custName = order.customer_name || 'Customer';
-            const trackingNo = order.tracking_number || 'Not Dispatched Yet';
+            const custName = escapeHtml(order.customer_name || 'Customer');
+            const trackingNo = escapeHtml(order.tracking_number || 'Not Dispatched Yet');
+            const safeOrderNo = escapeHtml(order.order_number);
+            const safeCourierStatus = escapeHtml(order.courier_status);
+            const safeCity = escapeHtml(order.customer_city || '-');
+            const safeShippingType = escapeHtml(order.shipping_type || 'In-Store Pickup');
 
             // Items breakdown
             let itemsHtml = '';
@@ -504,7 +522,7 @@ document.addEventListener('DOMContentLoaded', () => {
               order.items.forEach(item => {
                 itemsHtml += `
                   <div class="track-product-row">
-                    <span>${item.product_name} <strong>x${item.quantity}</strong></span>
+                    <span>${escapeHtml(item.product_name)} <strong>x${parseInt(item.quantity, 10) || 1}</strong></span>
                     <strong>Rs. ${(parseFloat(item.amount || (item.selling_price * item.quantity))).toLocaleString()}</strong>
                   </div>
                 `;
@@ -515,27 +533,27 @@ document.addEventListener('DOMContentLoaded', () => {
 
             html += `
               <div class="track-order-item">
-                <div class="track-item-header" style="cursor: pointer; user-select: none; display: flex; justify-content: space-between; align-items: center;" onclick="toggleOrderCollapse('${order.order_number}')">
-                  <span class="track-order-no">Order ${order.order_number}</span>
+                <div class="track-item-header" style="cursor: pointer; user-select: none; display: flex; justify-content: space-between; align-items: center;" onclick="toggleOrderCollapse('${safeOrderNo}')">
+                  <span class="track-order-no">Order ${safeOrderNo}</span>
                   <div style="display: flex; align-items: center; gap: 0.8rem;">
-                    <span class="track-status-badge ${badgeClass}">${order.courier_status}</span>
-                    <i class="bi ${isLatest ? 'bi-chevron-up' : 'bi-chevron-down'}" id="trackOrderIcon-${order.order_number}" style="font-size: 1.2rem; color: var(--neutral-muted);"></i>
+                    <span class="track-status-badge ${badgeClass}">${safeCourierStatus}</span>
+                    <i class="bi ${isLatest ? 'bi-chevron-up' : 'bi-chevron-down'}" id="trackOrderIcon-${safeOrderNo}" style="font-size: 1.2rem; color: var(--neutral-muted);"></i>
                   </div>
                 </div>
 
-                <div class="track-order-body" id="trackOrderBody-${order.order_number}" style="${isLatest ? 'margin-top: 1.5rem; border-top: 1px dashed var(--neutral-border); padding-top: 1.5rem;' : 'display: none; margin-top: 1.5rem; border-top: 1px dashed var(--neutral-border); padding-top: 1.5rem;'}">
+                <div class="track-order-body" id="trackOrderBody-${safeOrderNo}" style="${isLatest ? 'margin-top: 1.5rem; border-top: 1px dashed var(--neutral-border); padding-top: 1.5rem;' : 'display: none; margin-top: 1.5rem; border-top: 1px dashed var(--neutral-border); padding-top: 1.5rem;'}">
                   ${!order.is_shipping_available ? `
                     <div class="alert alert-warning text-center mb-4 py-2" style="background-color: #fffbeb; border: 1px solid #fde68a; color: #92400e; border-radius: 8px; font-weight: 600; font-size: 0.9rem;">
-                      <i class="bi bi-info-circle-fill me-1"></i> Tracking unavailable for delivery method: <strong>${order.shipping_type || 'In-Store Pickup'}</strong>. Live tracking is only for Courier & Dropship orders.
+                      <i class="bi bi-info-circle-fill me-1"></i> Tracking unavailable for delivery method: <strong>${safeShippingType}</strong>. Live tracking is only for Courier & Dropship orders.
                     </div>
                   ` : (order.live_tracking && order.live_tracking.timeline && order.live_tracking.timeline.length > 0) ? `
                     <div style="background: #fafbfc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px 14px; margin-bottom: 1.25rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
                       <div>
-                        <strong style="color: #111827; font-size: 0.88rem;">${order.live_tracking.provider_name}</strong>
-                        <div style="font-size: 0.76rem; color: #64748b;">Tracking ID: <strong>${order.live_tracking.tracking_number}</strong></div>
+                        <strong style="color: #111827; font-size: 0.88rem;">${escapeHtml(order.live_tracking.provider_name)}</strong>
+                        <div style="font-size: 0.76rem; color: #64748b;">Tracking ID: <strong>${escapeHtml(order.live_tracking.tracking_number)}</strong></div>
                       </div>
                       ${order.live_tracking.direct_url ? `
-                        <a href="${order.live_tracking.direct_url}" target="_blank" style="font-size: 0.75rem; font-weight: 700; background: #fff; border: 1px solid #cbd5e1; padding: 4px 8px; border-radius: 6px; color: #0f172a; text-decoration: none;">
+                        <a href="${escapeHtml(order.live_tracking.direct_url)}" target="_blank" rel="noopener noreferrer" style="font-size: 0.75rem; font-weight: 700; background: #fff; border: 1px solid #cbd5e1; padding: 4px 8px; border-radius: 6px; color: #0f172a; text-decoration: none;">
                           <i class="bi bi-box-arrow-up-right"></i> Official Portal
                         </a>
                       ` : ''}
@@ -546,8 +564,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         <div style="display: flex; gap: 10px; margin-bottom: 8px; font-size: 0.8rem; background: ${idx === 0 ? '#f0fdf4' : '#f8fafc'}; border: 1px solid ${idx === 0 ? '#dcfce7' : '#f1f5f9'}; border-radius: 8px; padding: 8px 10px;">
                           <i class="bi bi-geo-alt-fill text-success" style="font-size: 0.9rem; flex: 0 0 auto;"></i>
                           <div style="flex: 1; min-width: 0;">
-                            <div style="font-weight: 700; color: ${idx === 0 ? '#15803d' : '#1e293b'};">${evt.status}</div>
-                            <div style="font-size: 0.72rem; color: #64748b;">${evt.human_time} ${evt.location ? '• ' + evt.location : ''}</div>
+                            <div style="font-weight: 700; color: ${idx === 0 ? '#15803d' : '#1e293b'};">${escapeHtml(evt.status)}</div>
+                            <div style="font-size: 0.72rem; color: #64748b;">${escapeHtml(evt.human_time)} ${evt.location ? '• ' + escapeHtml(evt.location) : ''}</div>
                           </div>
                         </div>
                       `).join('')}
@@ -572,7 +590,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     </div>
                   ` : `
                     <div class="alert alert-danger text-center mb-4 py-2" style="background-color: #fef2f2; border: 1px solid #fecaca; color: #dc2626; border-radius: 8px; font-weight: 600; font-size: 0.95rem;">
-                      <i class="bi bi-exclamation-triangle-fill me-1"></i> Order is marked as: ${order.courier_status}
+                      <i class="bi bi-exclamation-triangle-fill me-1"></i> Order is marked as: ${safeCourierStatus}
                     </div>
                   `)}
 
@@ -583,7 +601,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     </div>
                     <div class="track-detail-col">
                       <span>Delivery Location</span>
-                      <strong>${order.customer_city || '-'}</strong>
+                      <strong>${safeCity}</strong>
                     </div>
                     <div class="track-detail-col">
                       <span>Tracking ID</span>
@@ -637,6 +655,15 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
   }
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('.js-main-add-to-cart');
+    if (!btn || typeof window.addToCart !== 'function') return;
+    try {
+      const payload = JSON.parse(btn.getAttribute('data-cart-item') || '{}');
+      window.addToCart(payload);
+    } catch (err) {}
+  });
 
   loadFeaturedProducts();
 });

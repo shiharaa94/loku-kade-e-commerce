@@ -1214,7 +1214,10 @@
         function showShareToast(message) {
             let toast = document.createElement('div');
             toast.className = 'share-toast';
-            toast.innerHTML = `<i class="bi bi-check-circle-fill text-success"></i> ${message}`;
+            const icon = document.createElement('i');
+            icon.className = 'bi bi-check-circle-fill text-success';
+            toast.appendChild(icon);
+            toast.appendChild(document.createTextNode(' ' + String(message || '')));
             document.body.appendChild(toast);
             setTimeout(() => {
                 toast.classList.add('show');

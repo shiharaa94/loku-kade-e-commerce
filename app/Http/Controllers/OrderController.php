@@ -15,18 +15,33 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 
 class OrderController extends Controller
 {
+    private function trackJsonResponse(Request $request, array $payload, int $status = 200)
+    {
+        $origin = (string) $request->headers->get('Origin', '');
+        $appOrigin = rtrim((string) config('app.url', 'https://lokukade.lk'), '/');
+        $allowedOrigins = array_unique(array_filter([
+            'https://lokukade.lk',
+            'https://www.lokukade.lk',
+            $appOrigin,
+        ]));
+        $allowOrigin = in_array($origin, $allowedOrigins, true) ? $origin : $appOrigin;
+
+        return response()->json($payload, $status)->header('Access-Control-Allow-Origin', $allowOrigin);
+    }
+
     public function publicTrackOrder(Request $request)
     {
         $queryStr = trim((string) $request->input('query'));
 
         if (empty($queryStr)) {
-            return response()->json([
+            return $this->trackJsonResponse($request, [
                 'status' => 400,
                 'message' => 'Please enter a tracking number, order number, or mobile number.'
-            ], 400)->header('Access-Control-Allow-Origin', '*');
+            ], 400);
         }
 
         // Clean query: remove non-digits if checking for mobile
@@ -48,10 +63,10 @@ class OrderController extends Controller
         ->get();
 
         if ($orders->isEmpty()) {
-            return response()->json([
+            return $this->trackJsonResponse($request, [
                 'status' => 404,
                 'message' => 'No orders found matching your search. Please double check details.'
-            ], 404)->header('Access-Control-Allow-Origin', '*');
+            ], 404);
         }
 
         $maskNameFunc = function ($name) {
@@ -102,10 +117,10 @@ class OrderController extends Controller
             ];
         });
 
-        return response()->json([
+        return $this->trackJsonResponse($request, [
             'status' => 200,
             'orders' => $results
-        ])->header('Access-Control-Allow-Origin', '*');
+        ]);
     }
 
     private const COUPON_MAX_ATTEMPTS = 5;
@@ -231,7 +246,7 @@ class OrderController extends Controller
             'items'               => 'required|array|min:1',
             'items.*.product_id'  => 'required|exists:products,id',
             'items.*.quantity'    => 'required|integer|min:1',
-            'items.*.selling_price' => 'required|numeric|min:0',
+            'items.*.selling_price' => 'nullable|numeric|min:0',
             'items.*.stock_id'    => 'nullable|integer',
             'shipping_type'       => 'required|string',
             'payment_type'        => 'required|in:COD,Online Transfer',
@@ -265,12 +280,39 @@ class OrderController extends Controller
             $orderNumber = sprintf("ORD-W-%04d", $nextSequence);
             $subtotal = 0.0;
             $totalQty = 0;
+            $resolvedItems = [];
 
-            // Calculate item totals
+            // Resolve authoritative product prices and stock rows strictly on the server
             foreach ($request->items as $item) {
-                $subtotal += $item['quantity'] * $item['selling_price'];
-                $totalQty += intval($item['quantity']);
+                $product = Product::findOrFail($item['product_id']);
+                $qty = max(1, intval($item['quantity']));
+                $stockId = !empty($item['stock_id']) ? intval($item['stock_id']) : null;
+                $stock = $this->resolveAuthoritativeStock((int) $product->id, $stockId);
+
+                if (!$stock) {
+                    DB::rollBack();
+                    return response()->json([
+                        'status'  => 422,
+                        'message' => 'Pricing is unavailable for ' . $product->product_name . '.',
+                    ], 422);
+                }
+
+                $unitPrice = $this->effectiveStockPrice($stock);
+                $lineAmount = round($qty * $unitPrice, 2);
+
+                $subtotal += $lineAmount;
+                $totalQty += $qty;
+
+                $resolvedItems[] = [
+                    'product'     => $product,
+                    'stock_id'    => $stock->id,
+                    'quantity'    => $qty,
+                    'unit_price'  => $unitPrice,
+                    'line_amount' => $lineAmount,
+                ];
             }
+
+            $subtotal = round($subtotal, 2);
 
             // Get Courier shipping charge for internal reference in database
             $courierCharge = 350.00; // Default fallback
@@ -349,7 +391,8 @@ class OrderController extends Controller
             $receiptImagePath = null;
             if ($request->payment_type === 'Online Transfer' && $request->hasFile('receipt_image')) {
                 $file = $request->file('receipt_image');
-                $filename = 'receipt_' . time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+                $ext = strtolower($file->getClientOriginalExtension() ?: $file->extension() ?: 'jpg');
+                $filename = 'receipt_' . Str::random(32) . '.' . $ext;
                 $uploadDir = public_path('uploads/receipts');
                 if (!file_exists($uploadDir)) {
                     mkdir($uploadDir, 0755, true);
@@ -384,65 +427,36 @@ class OrderController extends Controller
                 'notify'              => 0,
             ]);
 
-            // Create details and deduct stock
-            foreach ($request->items as $item) {
-                $product = Product::findOrFail($item['product_id']);
-
-                $stock = null;
+            // Create details and deduct stock using server-resolved pricing
+            foreach ($resolvedItems as $entry) {
+                $product = $entry['product'];
+                $qty = $entry['quantity'];
+                $stock = Stock::where('id', $entry['stock_id'])->lockForUpdate()->first();
                 $costPrice = 0;
-
-                if (!empty($item['stock_id'])) {
-                    $stock = Stock::where('id', $item['stock_id'])
-                        ->where('product_id', $item['product_id'])
-                        ->first();
-                }
-
-                if (!$stock) {
-                    $stock = Stock::where('product_id', $item['product_id'])
-                        ->where(function ($query) use ($item) {
-                            $query->where('selling_price', $item['selling_price'])
-                                ->orWhere(DB::raw('selling_price - discount'), $item['selling_price']);
-                        })
-                        ->where('quantity', '>', 0)
-                        ->first();
-                }
-
-                // Fallback to latest positive stock batch
-                if (!$stock) {
-                    $stock = Stock::where('product_id', $item['product_id'])
-                        ->where('quantity', '>', 0)
-                        ->latest()
-                        ->first();
-                }
-
-                // Ultimate fallback: any stock batch
-                if (!$stock) {
-                    $stock = Stock::where('product_id', $item['product_id'])->latest()->first();
-                }
 
                 if ($stock) {
                     $costPrice = $stock->cost_price;
-                    if ($stock->quantity >= $item['quantity']) {
-                        $stock->decrement('quantity', $item['quantity']);
+                    if ($stock->quantity >= $qty) {
+                        $stock->decrement('quantity', $qty);
                     } else {
                         // If requested quantity is more than available, set stock to 0 and log warning
-                        Log::warning("Order {$orderNumber}: Stock quantity for product {$item['product_id']} was {$stock->quantity}, but {$item['quantity']} was ordered. Setting stock to 0.");
+                        Log::warning("Order {$orderNumber}: Stock quantity for product {$product->id} was {$stock->quantity}, but {$qty} was ordered. Setting stock to 0.");
                         $stock->quantity = 0;
                         $stock->save();
                     }
                 }
 
                 OrderDetails::create([
-                    'order_number' => $orderNumber,
-                    'product_id' => $item['product_id'],
-                    'stock_id' => $stock ? $stock->id : null,
-                    'product_name' => $product->product_name,
-                    'quantity' => $item['quantity'],
-                    'cost_price' => $costPrice,
-                    'selling_price' => $item['selling_price'],
-                    'amount' => $item['quantity'] * $item['selling_price'],
-                    'agent_id' => $defaultAgentId,
-                    'exchange' => 0,
+                    'order_number'  => $orderNumber,
+                    'product_id'    => $product->id,
+                    'stock_id'      => $stock ? $stock->id : null,
+                    'product_name'  => $product->product_name,
+                    'quantity'      => $qty,
+                    'cost_price'    => $costPrice,
+                    'selling_price' => $entry['unit_price'],
+                    'amount'        => $entry['line_amount'],
+                    'agent_id'      => $defaultAgentId,
+                    'exchange'      => 0,
                 ]);
             }
 
@@ -491,9 +505,67 @@ class OrderController extends Controller
             Log::error("Failed to place online order: " . $e->getMessage() . "\n" . $e->getTraceAsString());
             return response()->json([
                 'status' => 500,
-                'message' => 'Failed to place order: ' . $e->getMessage()
+                'message' => config('app.debug')
+                    ? ('Failed to place order: ' . $e->getMessage())
+                    : 'Failed to place order. Please try again or contact support.'
             ], 500);
         }
+    }
+
+    /**
+     * Resolve the authoritative stock batch for a product during checkout.
+     */
+    private function resolveAuthoritativeStock(int $productId, ?int $stockId): ?Stock
+    {
+        if ($stockId) {
+            $stock = Stock::where('id', $stockId)
+                ->where('product_id', $productId)
+                ->where('quantity', '>', 0)
+                ->lockForUpdate()
+                ->first();
+
+            if ($stock) {
+                return $stock;
+            }
+        }
+
+        $positiveStocks = Stock::where('product_id', $productId)
+            ->where('quantity', '>', 0)
+            ->lockForUpdate()
+            ->get();
+
+        if ($positiveStocks->isNotEmpty()) {
+            return $positiveStocks->sortBy(fn (Stock $s) => $this->effectiveStockPrice($s))->first();
+        }
+
+        if ($stockId) {
+            $exact = Stock::where('id', $stockId)
+                ->where('product_id', $productId)
+                ->lockForUpdate()
+                ->first();
+
+            if ($exact) {
+                return $exact;
+            }
+        }
+
+        return Stock::where('product_id', $productId)
+            ->lockForUpdate()
+            ->latest()
+            ->first();
+    }
+
+    /**
+     * Compute effective unit selling price from DB stock fields after active product discount.
+     */
+    private function effectiveStockPrice(Stock $stock): float
+    {
+        $rawPrice = max(0.0, (float) $stock->selling_price);
+        $discountAmt = ((int) ($stock->dis_status ?? 0) === 1 && (float) ($stock->discount ?? 0) > 0)
+            ? min((float) $stock->discount, $rawPrice)
+            : 0.0;
+
+        return round(max(0.0, $rawPrice - $discountAmt), 2);
     }
 
     public function fetchCities()
@@ -589,13 +661,27 @@ class OrderController extends Controller
             'comments.*' => 'nullable|string|max:1000'
         ]);
         
+        $allowedProductIds = $order->details()
+            ->pluck('product_id')
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        $savedCount = 0;
         foreach ($request->ratings as $productId => $rating) {
-            $comment = isset($request->comments[$productId]) ? trim($request->comments[$productId]) : null;
+            $pid = (int) $productId;
+            if (!in_array($pid, $allowedProductIds, true)) {
+                continue;
+            }
+
+            $comment = isset($request->comments[$productId]) ? trim((string) $request->comments[$productId]) : null;
             
             \App\Models\ProductReview::updateOrCreate(
                 [
                     'order_number' => $order->order_number,
-                    'product_id' => $productId
+                    'product_id' => $pid
                 ],
                 [
                     'customer_name' => $order->customer_name,
@@ -603,19 +689,14 @@ class OrderController extends Controller
                     'comment' => $comment
                 ]
             );
+            $savedCount++;
+        }
+
+        if ($savedCount === 0) {
+            return back()->with('error', 'No valid products from this order were selected for review.');
         }
         
         return back()->with('success', 'Thank you! Your reviews have been submitted successfully.');
-    }
-
-    public function simulateDelivery($order_number)
-    {
-        $order = OrderHeader::where('order_number', $order_number)->firstOrFail();
-        
-        $order->courier_status = 'Delivered';
-        $order->save();
-        
-        return "Order {$order_number} status updated to 'Delivered' and review request email sent successfully to {$order->customer_email}!";
     }
 
     /**

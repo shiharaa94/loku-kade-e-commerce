@@ -526,4 +526,59 @@ class CouponCheckoutTest extends TestCase
             'attempts'        => 1,
         ]);
     }
+
+    public function test_checkout_ignores_tampered_client_price_and_uses_authoritative_stock_price(): void
+    {
+        Mail::fake();
+        $product = Product::create(['product_name' => 'Smart Blender']);
+        $stock = Stock::create([
+            'product_id'    => $product->id,
+            'cost_price'    => 1800.00,
+            'selling_price' => 3500.00,
+            'discount'      => 500.00,
+            'dis_status'    => 1,
+            'quantity'      => 10,
+        ]);
+
+        // Attempt checkout with tampered selling_price = 1.00 (effective server price is 3500 - 500 = 3000)
+        $res = $this->postJson(route('orders.store'), [
+            'customer_name'       => 'Security Test',
+            'customer_email'      => 'sec@example.com',
+            'customer_address'    => '1 Main St',
+            'customer_city'       => 'Colombo',
+            'customer_pri_mobile' => '0770001122',
+            'shipping_type'       => 'Courier',
+            'payment_type'        => 'COD',
+            'items'               => [
+                [
+                    'product_id'    => $product->id,
+                    'stock_id'      => $stock->id,
+                    'quantity'      => 2,
+                    'selling_price' => 1.00,
+                ],
+            ],
+        ]);
+
+        $res->assertOk()->assertJson([
+            'status'       => 200,
+            'total_amount' => 6000,
+        ]);
+
+        $this->assertDatabaseHas('order_headers', [
+            'order_number' => 'ORD-W-0001',
+            'total_amount' => 6000.00,
+        ]);
+
+        $this->assertDatabaseHas('order_details', [
+            'order_number'  => 'ORD-W-0001',
+            'product_id'    => $product->id,
+            'selling_price' => 3000.00,
+            'amount'        => 6000.00,
+        ]);
+    }
+
+    public function test_public_test_delivery_simulation_route_is_removed(): void
+    {
+        $this->get('/test/orders/ORD-W-0001/deliver')->assertNotFound();
+    }
 }

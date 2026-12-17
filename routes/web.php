@@ -34,7 +34,7 @@ Route::get('/terms', function () {
 // --- Shop & Product Details ---
 Route::get('/shop', [ProductController::class, 'shop'])->name('products.shop');
 Route::get('/shop/product/{id}/{slug?}', [ProductController::class, 'publicProductDetails'])->name('products.publicDetails');
-Route::post('/shop/product/{id}/review', [ProductController::class, 'storeReview'])->name('products.storeReview');
+Route::post('/shop/product/{id}/review', [ProductController::class, 'storeReview'])->name('products.storeReview')->middleware('throttle:10,1');
 Route::get('/checkout', [ProductController::class, 'checkout'])->name('products.checkout');
 
 // --- Dynamic Sitemap XML ---
@@ -42,7 +42,7 @@ Route::get('/sitemap.xml', [ProductController::class, 'dynamicSitemap'])->name('
 
 // --- Public API Endpoints ---
 Route::get('/api/featured-products', [ProductController::class, 'publicFeaturedProducts']);
-Route::get('/api/track-order', [OrderController::class, 'publicTrackOrder']);
+Route::get('/api/track-order', [OrderController::class, 'publicTrackOrder'])->middleware('throttle:20,1');
 Route::post('/api/coupons/validate', [OrderController::class, 'validateCoupon'])->name('coupons.validate');
 Route::get('/fetch-cities', [OrderController::class, 'fetchCities'])->name('utilities.fetchCities');
 
@@ -52,11 +52,8 @@ Route::post('/orders/store', [OrderController::class, 'store'])->name('orders.st
 // --- Order Tracking & Secure Reviews ---
 Route::get('/orders/track/{token}', [OrderController::class, 'showTrackingPage'])->name('orders.track');
 Route::get('/orders/review/{token}', [OrderController::class, 'showReviewPage'])->name('orders.review');
-Route::post('/orders/review/{token}/submit', [OrderController::class, 'submitOrderReviews'])->name('orders.submitReviews');
+Route::post('/orders/review/{token}/submit', [OrderController::class, 'submitOrderReviews'])->name('orders.submitReviews')->middleware('throttle:10,1');
 Route::post('/orders/{order_number}/cancel', [OrderController::class, 'clientCancelOrder'])->name('orders.clientCancel')->middleware('auth');
-
-// --- Order Status Simulation / Testing Route ---
-Route::get('/test/orders/{order_number}/deliver', [OrderController::class, 'simulateDelivery'])->name('orders.simulateDelivery');
 
 
 
@@ -68,18 +65,18 @@ Route::get('/trending', [ProductController::class, 'trending'])->name('products.
 
 // --- Custom Customer Authentication ---
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
-Route::post('/login', [AuthController::class, 'login']);
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
 Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
-Route::post('/register', [AuthController::class, 'register']);
+Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:5,1');
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 // --- Forgot Password OTP Flow ---
 Route::get('/forgot-password', [AuthController::class, 'showForgotPassword'])->name('password.request');
-Route::post('/forgot-password', [AuthController::class, 'sendOtp'])->name('password.otp');
+Route::post('/forgot-password', [AuthController::class, 'sendOtp'])->name('password.otp')->middleware('throttle:5,1');
 Route::get('/verify-otp', [AuthController::class, 'showVerifyOtp'])->name('password.verify');
-Route::post('/verify-otp', [AuthController::class, 'verifyOtp']);
+Route::post('/verify-otp', [AuthController::class, 'verifyOtp'])->middleware('throttle:10,1');
 Route::get('/reset-password', [AuthController::class, 'showResetPassword'])->name('password.reset');
-Route::post('/reset-password', [AuthController::class, 'resetPassword']);
+Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
 
 // --- Google OAuth Routes ---
 Route::get('/auth/google', [AuthController::class, 'redirectToGoogle'])->name('auth.google');
