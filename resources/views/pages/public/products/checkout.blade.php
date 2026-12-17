@@ -580,9 +580,10 @@
                 // Calculate calculations
                 $('#checkoutSubtotal').text('Rs. ' + subtotal.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}));
 
-                let discount = 0;
-                if (totalQty > 1) {
-                    discount = courierCharge * (totalQty - 1);
+                let discount = typeof window.calcWebMultiBuyDiscount === 'function'
+                    ? window.calcWebMultiBuyDiscount(subtotal, totalQty)
+                    : 0;
+                if (discount > 0) {
                     $('#checkoutDiscountRow').removeClass('d-none');
                     $('#checkoutDiscountAmount').text('-Rs. ' + discount.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}));
                 } else {
@@ -888,10 +889,9 @@
                     totalOrderQty += qty;
                 });
 
-                let orderDiscount = 0;
-                if (totalOrderQty > 1) {
-                    orderDiscount = courierCharge * (totalOrderQty - 1);
-                }
+                let orderDiscount = typeof window.calcWebMultiBuyDiscount === 'function'
+                    ? window.calcWebMultiBuyDiscount(orderSubtotal, totalOrderQty)
+                    : 0;
                 const amountAfterMultiBuy = Math.max(0, orderSubtotal - orderDiscount);
                 const appliedCouponDiscount = appliedCoupon ? computeCouponDiscount(appliedCoupon, amountAfterMultiBuy) : 0;
                 const finalOrderTotal = Math.max(0, amountAfterMultiBuy - appliedCouponDiscount);

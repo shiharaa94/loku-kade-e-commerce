@@ -1483,10 +1483,11 @@
                 // Shipping is free
                 checkoutShippingCost.text('Free');
 
-                // Calculate multi-buy discount: courierCharge * (qty - 1)
-                let discount = 0;
-                if (qty > 1) {
-                    discount = courierCharge * (qty - 1);
+                // Calculate multi-buy discount from admin configuration
+                let discount = typeof window.calcWebMultiBuyDiscount === 'function'
+                    ? window.calcWebMultiBuyDiscount(productTotal, qty)
+                    : 0;
+                if (discount > 0) {
                     checkoutDiscountRow.removeClass('d-none');
                     checkoutDiscount.text('-Rs. ' + discount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
                 } else {

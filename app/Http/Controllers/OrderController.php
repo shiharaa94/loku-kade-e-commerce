@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Configuration;
 use App\Models\Coupon;
 use App\Models\EmailLog;
 use App\Models\OrderDetails;
@@ -197,8 +198,7 @@ class OrderController extends Controller
             ], 422);
         }
 
-        $courierCharge = (float) (Shipping::where('type', 'Courier')->value('amount') ?? 350.00);
-        $multiBuyDiscount = $totalQty > 1 ? $courierCharge * ($totalQty - 1) : 0.0;
+        $multiBuyDiscount = Configuration::calculateMultiBuyDiscount($subtotal, $totalQty);
         $amountBeforeCoupon = max(0.0, $subtotal - $multiBuyDiscount);
         $discountAmount = $coupon->calculateDiscount($amountBeforeCoupon);
 
@@ -272,18 +272,15 @@ class OrderController extends Controller
                 $totalQty += intval($item['quantity']);
             }
 
-            // Get Courier shipping charge to calculate multi-buy discount
+            // Get Courier shipping charge for internal reference in database
             $courierCharge = 350.00; // Default fallback
             $courierShipping = Shipping::where('type', 'Courier')->first();
             if ($courierShipping) {
                 $courierCharge = (float) $courierShipping->amount;
             }
 
-            // Calculate multi-buy discount: courier_charge * (total_qty - 1)
-            $multiBuyDiscount = 0.0;
-            if ($totalQty > 1) {
-                $multiBuyDiscount = $courierCharge * ($totalQty - 1);
-            }
+            // Calculate multi-buy discount from admin configurations
+            $multiBuyDiscount = Configuration::calculateMultiBuyDiscount($subtotal, $totalQty);
 
             // Amount after multi-buy discount before coupon
             $amountAfterMultiBuy = max(0.0, $subtotal - $multiBuyDiscount);

@@ -64,17 +64,8 @@
                             foreach($order->details as $d) {
                                 $subtotal += $d->quantity * $d->selling_price;
                             }
-                            $shippingCost = (float) $order->shipping_cost;
-                            // Reconstruct the multi-buy discount to display in email
-                            $totalQty = $order->details->sum('quantity');
-                            $discount = 0;
-                            if ($totalQty > 1) {
-                                $discount = $shippingCost * ($totalQty - 1);
-                            }
                             $couponDiscount = (float) ($order->discount ?? 0);
-                            if ($couponDiscount <= 0) {
-                                $couponDiscount = max(0, ($subtotal - $discount) - (float) $order->total_amount);
-                            }
+                            $discount = max(0, round($subtotal - (float) $order->total_amount - $couponDiscount, 2));
                         @endphp
                         
                         <tr>

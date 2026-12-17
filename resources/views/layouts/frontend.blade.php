@@ -985,6 +985,7 @@
     $courierShippingRate = \Illuminate\Support\Facades\Schema::hasTable('shippings')
         ? (\App\Models\Shipping::where('type', 'Courier')->first()->amount ?? 350.00)
         : 350.00;
+    $webDiscountConfig = \App\Models\Configuration::getWebDiscountConfig();
   @endphp
 
   <!-- --- CUSTOM CART DRAWER --- -->
@@ -1073,6 +1074,23 @@
         const cartBackdrop = $('#cartBackdrop');
         const cartBadgeCount = $('#cartBadgeCount');
         const courierCharge = parseFloat("{{ $courierShippingRate }}");
+        const webDiscountConfig = @json($webDiscountConfig);
+
+        window.calcWebMultiBuyDiscount = function(subtotal, totalQty) {
+            if (!webDiscountConfig || !webDiscountConfig.enabled || totalQty <= 1 || webDiscountConfig.value <= 0 || subtotal <= 0) {
+                return 0;
+            }
+            if (webDiscountConfig.min_amount > 0 && subtotal < webDiscountConfig.min_amount) {
+                return 0;
+            }
+            const type = String(webDiscountConfig.type || '').toLowerCase().trim();
+            const val = Math.max(0, parseFloat(webDiscountConfig.value) || 0);
+            if (type === 'percentage' || type === 'percent' || type === '%') {
+                const pct = Math.min(val, 100);
+                return Math.min(Math.round((subtotal * (pct / 100)) * 100) / 100, subtotal);
+            }
+            return Math.min(Math.round(((totalQty - 1) * val) * 100) / 100, subtotal);
+        };
 
         // Open cart drawer
         $('#headerCartBtn, #mobileHeaderCartBtn, #mobileBottomCartBtn').on('click', function() {
@@ -1254,9 +1272,8 @@
             // Summary Math
             $('#cartProductTotal').text('Rs. ' + subtotal.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}));
 
-            let discount = 0;
-            if (totalQty > 1) {
-                discount = courierCharge * (totalQty - 1);
+            let discount = window.calcWebMultiBuyDiscount(subtotal, totalQty);
+            if (discount > 0) {
                 $('#cartDiscountRow').removeClass('d-none');
                 $('#cartDiscount').text('-Rs. ' + discount.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}));
             } else {

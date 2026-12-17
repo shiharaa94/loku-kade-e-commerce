@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Configuration;
 use App\Models\Coupon;
 use App\Models\EmailLog;
 use App\Models\OrderHeader;
@@ -20,6 +21,7 @@ class CouponCheckoutTest extends TestCase
     {
         parent::setUp();
 
+        Schema::dropIfExists('configurations');
         Schema::dropIfExists('email_logs');
         Schema::dropIfExists('order_details');
         Schema::dropIfExists('order_headers');
@@ -116,6 +118,13 @@ class CouponCheckoutTest extends TestCase
             $table->integer('agent_id');
             $table->integer('exchange')->default(0);
             $table->string('exchange_reason')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('configurations', function (Blueprint $table) {
+            $table->id();
+            $table->string('key');
+            $table->text('value')->nullable();
             $table->timestamps();
         });
 
@@ -311,6 +320,11 @@ class CouponCheckoutTest extends TestCase
         Mail::fake();
         [$product, $stock] = $this->seedProduct(1500.00, 10);
 
+        Configuration::create(['key' => 'web_discount_enabled', 'value' => '1']);
+        Configuration::create(['key' => 'web_discount_type', 'value' => 'fixed']);
+        Configuration::create(['key' => 'web_discount_value', 'value' => '250']);
+        Configuration::create(['key' => 'web_discount_min_amount', 'value' => '0']);
+
         Coupon::create([
             'code'           => 'MULTI-10',
             'bulk_code'      => 'BLK-1',
@@ -321,8 +335,8 @@ class CouponCheckoutTest extends TestCase
             'is_used'        => false,
         ]);
 
-        // Qty 2 @ 1500 = 3000 subtotal. Multi-buy discount = 350 -> 2650 payable before coupon.
-        // 10% of 2650 = 265 -> final total = 2385.
+        // Qty 2 @ 1500 = 3000 subtotal. Multi-buy discount = (2 - 1) * 250 = 250 -> 2750 payable before coupon.
+        // 10% of 2750 = 275 -> final total = 2475.
         $res = $this->postJson(route('orders.store'), [
             'customer_name'       => 'Nimali Silva',
             'customer_email'      => 'nimali@example.com',
@@ -344,9 +358,36 @@ class CouponCheckoutTest extends TestCase
 
         $res->assertOk()->assertJson([
             'status'          => 200,
-            'total_amount'    => 2385,
-            'coupon_discount' => 265,
+            'total_amount'    => 2475,
+            'coupon_discount' => 275,
         ]);
+    }
+
+    public function test_web_discount_configuration_respects_enabled_type_and_min_amount(): void
+    {
+        // Disabled -> 0 even for qty 3
+        Configuration::create(['key' => 'web_discount_enabled', 'value' => '0']);
+        Configuration::create(['key' => 'web_discount_type', 'value' => 'fixed']);
+        Configuration::create(['key' => 'web_discount_value', 'value' => '250']);
+        Configuration::create(['key' => 'web_discount_min_amount', 'value' => '0']);
+
+        $this->assertSame(0.0, Configuration::calculateMultiBuyDiscount(4500.0, 3));
+
+        // Enabled fixed -> (qty - 1) * 250
+        Configuration::where('key', 'web_discount_enabled')->update(['value' => '1']);
+        $this->assertSame(500.0, Configuration::calculateMultiBuyDiscount(4500.0, 3));
+        $this->assertSame(0.0, Configuration::calculateMultiBuyDiscount(1500.0, 1));
+
+        // Minimum cart amount check
+        Configuration::where('key', 'web_discount_min_amount')->update(['value' => '5000']);
+        $this->assertSame(0.0, Configuration::calculateMultiBuyDiscount(4500.0, 3));
+        $this->assertSame(500.0, Configuration::calculateMultiBuyDiscount(5000.0, 3));
+
+        // Percentage mode
+        Configuration::where('key', 'web_discount_type')->update(['value' => 'percentage']);
+        Configuration::where('key', 'web_discount_value')->update(['value' => '10']);
+        Configuration::where('key', 'web_discount_min_amount')->update(['value' => '0']);
+        $this->assertSame(450.0, Configuration::calculateMultiBuyDiscount(4500.0, 2));
     }
 
     public function test_it_rate_limits_coupon_attempts_after_5_tries_for_2_minutes(): void
