@@ -36,7 +36,7 @@
                 <!-- Delivered Order Badge -->
                 <div style="background-color: #f0fdf4; border: 1.5px dashed #86efac; border-radius: 12px; padding: 16px; margin-bottom: 24px; text-align: center;">
                     <span style="font-size: 12.5px; color: #166534; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 4px;">
-                        Delivered Successfully &check;
+                        Delivered Successfully ✓
                     </span>
                     <strong style="font-size: 21px; color: #15803d; font-family: Courier, monospace; letter-spacing: 1px;">{{ $order->order_number }}</strong>
                     @if(!empty($order->tracking_number))
@@ -51,7 +51,7 @@
                     <tr>
                         <td align="center" style="padding: 0 0 24px 0;">
                             <a href="{{ $reviewUrl }}" target="_blank" style="background: linear-gradient(135deg, #e12a1a 0%, #f97316 100%); color: #ffffff; display: inline-block; padding: 14px 30px; font-size: 15px; font-weight: 700; text-decoration: none; border-radius: 12px; box-shadow: 0 8px 16px rgba(225, 42, 26, 0.25); font-family: 'Space Grotesk', Arial, sans-serif;">
-                                Submit Product Reviews &starf;
+                                Submit Product Reviews ★
                             </a>
                             <div style="margin-top: 10px;">
                                 <a href="{{ $trackOrderUrl }}" target="_blank" style="font-size: 13px; color: #ea580c; font-weight: 600; text-decoration: underline;">
