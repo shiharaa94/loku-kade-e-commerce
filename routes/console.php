@@ -11,3 +11,7 @@ Artisan::command('inspire', function () {
 Schedule::command('orders:send-dispatch-emails')
     ->everyFourHours()
     ->withoutOverlapping();
+
+Schedule::command('orders:send-delivered-review-emails')
+    ->everyFourHours()
+    ->withoutOverlapping();

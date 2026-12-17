@@ -42,11 +42,22 @@ class OrderHeader extends Model
         });
 
         static::updated(function ($order) {
-            if ($order->isDirty('courier_status') && strtolower($order->courier_status) === 'delivered') {
-                if ($order->customer_email && filter_var($order->customer_email, FILTER_VALIDATE_EMAIL)) {
+            $normalizedStatus = strtolower(trim((string) ($order->courier_status ?? '')));
+            if ($order->isDirty('courier_status') && $normalizedStatus === 'delivered') {
+                $recipientEmail = trim((string) $order->customer_email);
+                if (!empty($recipientEmail) && filter_var($recipientEmail, FILTER_VALIDATE_EMAIL)) {
+                    if (EmailLog::hasBeenSent((string) $order->order_number, EmailLog::TYPE_ORDER_DELIVERED_REVIEW)) {
+                        return;
+                    }
+
+                    if (empty($order->secure_token)) {
+                        $order->secure_token = \Illuminate\Support\Str::random(32);
+                        $order->saveQuietly();
+                    }
+
                     EmailLog::sendAndLog(
                         EmailLog::TYPE_ORDER_DELIVERED_REVIEW,
-                        $order->customer_email,
+                        $recipientEmail,
                         new \App\Mail\OrderDeliveredReviewMail($order),
                         $order->order_number,
                         null,

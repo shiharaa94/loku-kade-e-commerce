@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\QueryException;
 use Illuminate\Mail\Mailable;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -152,5 +153,82 @@ class EmailLog extends Model
 
             return false;
         }
+    }
+
+    /**
+     * Determine whether a specific one-time email has already been sent for an order.
+     */
+    public static function hasBeenSent(string $orderNumber, string $emailType): bool
+    {
+        if (!Schema::hasTable('email_logs')) {
+            return false;
+        }
+
+        return self::where('order_number', $orderNumber)
+            ->where('email_type', $emailType)
+            ->where('status', self::STATUS_SENT)
+            ->exists();
+    }
+
+    /**
+     * Atomically claim an email_logs slot so a given order/type only sends once.
+     */
+    public static function claimOneTimeSlot(
+        OrderHeader $order,
+        string $emailType,
+        string $recipientEmail,
+        string $subject
+    ): ?self {
+        $existing = self::where('order_number', $order->order_number)
+            ->where('email_type', $emailType)
+            ->first();
+
+        if (!$existing) {
+            try {
+                return self::create([
+                    'order_number'    => $order->order_number,
+                    'email_type'      => $emailType,
+                    'recipient_email' => $recipientEmail,
+                    'subject'         => $subject,
+                    'tracking_number' => $order->tracking_number,
+                    'courier_status'  => $order->courier_status,
+                    'status'          => self::STATUS_SENDING,
+                    'attempts'        => 1,
+                ]);
+            } catch (QueryException $e) {
+                return null;
+            }
+        }
+
+        if ($existing->status === self::STATUS_SENT) {
+            return null;
+        }
+
+        if (
+            $existing->status === self::STATUS_SENDING
+            && $existing->updated_at
+            && $existing->updated_at->gt(now()->subMinutes(30))
+        ) {
+            return null;
+        }
+
+        $claimed = self::where('id', $existing->id)
+            ->where('status', $existing->status)
+            ->update([
+                'recipient_email' => $recipientEmail,
+                'subject'         => $subject,
+                'tracking_number' => $order->tracking_number,
+                'courier_status'  => $order->courier_status,
+                'status'          => self::STATUS_SENDING,
+                'attempts'        => $existing->attempts + 1,
+                'error_message'   => null,
+                'updated_at'      => now(),
+            ]);
+
+        if ($claimed !== 1) {
+            return null;
+        }
+
+        return $existing->fresh();
     }
 }

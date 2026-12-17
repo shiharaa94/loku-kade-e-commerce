@@ -261,4 +261,37 @@ class SendOrderDispatchEmailsTest extends TestCase
         $this->assertCount(1, $events);
         $this->assertSame('0 */4 * * *', $events->first()->expression);
     }
+
+    public function test_it_also_matches_dispatch_and_first_mile_receive_scan_statuses_without_dispatch_date(): void
+    {
+        Mail::fake();
+
+        OrderHeader::create([
+            'order_number'   => 'ORD-W-0110',
+            'courier_status' => 'Dispatch',
+            'customer_name'  => 'Dispatch Customer',
+            'customer_email' => 'dispatch-only@example.com',
+        ]);
+
+        OrderHeader::create([
+            'order_number'   => 'ORD-W-0111',
+            'courier_status' => 'FIRST MILE RECEIVE SCAN',
+            'customer_name'  => 'First Mile Customer',
+            'customer_email' => 'firstmile@example.com',
+        ]);
+
+        $this->artisan('orders:send-dispatch-emails')->assertExitCode(0);
+
+        Mail::assertSent(OrderDispatchedMail::class, 2);
+        $this->assertDatabaseHas('email_logs', [
+            'order_number' => 'ORD-W-0110',
+            'email_type'   => EmailLog::TYPE_ORDER_DISPATCHED,
+            'status'       => EmailLog::STATUS_SENT,
+        ]);
+        $this->assertDatabaseHas('email_logs', [
+            'order_number' => 'ORD-W-0111',
+            'email_type'   => EmailLog::TYPE_ORDER_DISPATCHED,
+            'status'       => EmailLog::STATUS_SENT,
+        ]);
+    }
 }

@@ -29,8 +29,16 @@ class OrderDeliveredReviewMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Loku Kade - Your Order #' . $this->order->order_number . ' has been Delivered! Share your feedback.',
+            subject: self::formatSubject($this->order->order_number),
         );
+    }
+
+    /**
+     * Format the standardized email subject line for delivery review invitations.
+     */
+    public static function formatSubject(string $orderNumber): string
+    {
+        return 'Loku Kade - Your Order #' . $orderNumber . ' has been Delivered! Share your feedback.';
     }
 
     /**

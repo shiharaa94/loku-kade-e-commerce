@@ -6,7 +6,6 @@ use App\Mail\OrderDispatchedMail;
 use App\Models\EmailLog;
 use App\Models\OrderHeader;
 use Illuminate\Console\Command;
-use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -30,6 +29,7 @@ class SendOrderDispatchEmails extends Command
      * Normalized courier_status values considered dispatched/in-transit.
      */
     private const DISPATCHED_STATUSES = [
+        'dispatch',
         'dispatched',
         'shipped',
         'in_transit',
@@ -40,6 +40,7 @@ class SendOrderDispatchEmails extends Command
         'picked up',
         'handed_over',
         'handed over',
+        'first mile receive scan',
     ];
 
     /**
@@ -113,7 +114,12 @@ class SendOrderDispatchEmails extends Command
                 $recipientEmail = trim((string) $order->customer_email);
                 $subject = OrderDispatchedMail::formatSubject($order->order_number);
 
-                $emailLog = $this->claimEmailLogSlot($order, $recipientEmail, $subject);
+                $emailLog = EmailLog::claimOneTimeSlot(
+                    $order,
+                    EmailLog::TYPE_ORDER_DISPATCHED,
+                    $recipientEmail,
+                    $subject
+                );
                 if (!$emailLog) {
                     $skippedCount++;
                     continue;
@@ -180,64 +186,6 @@ class SendOrderDispatchEmails extends Command
         $hasDispatchDate = !empty(trim((string) ($order->dispatch_date ?? '')));
 
         return $hasDispatchedStatus || $hasDispatchDate;
-    }
-
-    /**
-     * Atomically claim the email log row so each order only ever sends one dispatch email.
-     */
-    private function claimEmailLogSlot(OrderHeader $order, string $recipientEmail, string $subject): ?EmailLog
-    {
-        $existing = EmailLog::where('order_number', $order->order_number)
-            ->where('email_type', EmailLog::TYPE_ORDER_DISPATCHED)
-            ->first();
-
-        if (!$existing) {
-            try {
-                return EmailLog::create([
-                    'order_number'    => $order->order_number,
-                    'email_type'      => EmailLog::TYPE_ORDER_DISPATCHED,
-                    'recipient_email' => $recipientEmail,
-                    'subject'         => $subject,
-                    'tracking_number' => $order->tracking_number,
-                    'courier_status'  => $order->courier_status,
-                    'status'          => EmailLog::STATUS_SENDING,
-                    'attempts'        => 1,
-                ]);
-            } catch (QueryException $e) {
-                return null;
-            }
-        }
-
-        if ($existing->status === EmailLog::STATUS_SENT) {
-            return null;
-        }
-
-        if (
-            $existing->status === EmailLog::STATUS_SENDING
-            && $existing->updated_at
-            && $existing->updated_at->gt(now()->subMinutes(30))
-        ) {
-            return null;
-        }
-
-        $claimed = EmailLog::where('id', $existing->id)
-            ->where('status', $existing->status)
-            ->update([
-                'recipient_email' => $recipientEmail,
-                'subject'         => $subject,
-                'tracking_number' => $order->tracking_number,
-                'courier_status'  => $order->courier_status,
-                'status'          => EmailLog::STATUS_SENDING,
-                'attempts'        => $existing->attempts + 1,
-                'error_message'   => null,
-                'updated_at'      => now(),
-            ]);
-
-        if ($claimed !== 1) {
-            return null;
-        }
-
-        return $existing->fresh();
     }
 
     /**
