@@ -441,16 +441,26 @@ document.addEventListener('DOMContentLoaded', () => {
               step2Class = 'active';
               progressWidth = '25%';
               badgeClass = 'processing';
-            } else if (courierStatus === 'dispatched' || courierStatus === 'shipped') {
+            } else if (courierStatus === 'dispatched' || courierStatus === 'dispatch' || courierStatus === 'shipped') {
               step1Class = 'completed';
               step2Class = 'active completed';
               progressWidth = '50%';
               badgeClass = 'dispatched';
-            } else if (courierStatus === 'out for delivery' || courierStatus === 'out_for_delivery') {
+            } else if (
+              courierStatus.includes('first mile') ||
+              courierStatus.includes('receive scan') ||
+              courierStatus.includes('stationed out') ||
+              courierStatus === 'in transit' ||
+              courierStatus === 'in_transit'
+            ) {
               step1Class = 'completed';
               step2Class = 'completed';
-              step3Class = 'active';
               progressWidth = '75%';
+              badgeClass = 'dispatched';
+            } else if (courierStatus.includes('out for delivery') || courierStatus.includes('out_for_delivery')) {
+              step1Class = 'completed';
+              step2Class = 'completed';
+              progressWidth = '88%';
               badgeClass = 'out-for-delivery';
             } else if (courierStatus === 'not delivered' || courierStatus === 'not_delivered') {
               step1Class = 'completed';

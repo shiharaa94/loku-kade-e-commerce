@@ -292,25 +292,57 @@
                  =================================================================== -->
             @else
                 @php
-                    $rawStatus = strtolower(trim($order->courier_status ?? 'pending'));
+                    $rawStatus = strtolower(trim(str_replace('_', ' ', $order->courier_status ?? 'pending')));
                     $liveType = $liveTracking['status_type'] ?? null;
+                    $liveRaw = strtolower(trim(str_replace('_', ' ', $liveTracking['status_raw'] ?? ($liveTracking['status_formatted'] ?? ''))));
+                    $combinedStatus = trim($rawStatus . ' ' . $liveRaw);
 
-                    $isReturnedOrCanceled = in_array($rawStatus, ['return', 'returned', 'return collected', 'return_collected', 'canceled', 'cancelled', 'failed', 'deleted'])
-                        || $liveType === 'returns';
+                    $isReturnedOrCanceled = in_array($rawStatus, ['return', 'returned', 'return collected', 'canceled', 'cancelled', 'failed', 'deleted'])
+                        || $liveType === 'returns'
+                        || str_contains($combinedStatus, 'not delivered');
 
                     $isDelivered = ($rawStatus === 'delivered' || $liveType === 'delivered') && !$isReturnedOrCanceled;
 
+                    $isOutForDelivery = !$isDelivered && !$isReturnedOrCanceled && (
+                        str_contains($combinedStatus, 'out for delivery')
+                        || str_contains($combinedStatus, 'arriving')
+                    );
+
+                    $isInTransitBeyondDispatch = !$isDelivered && !$isOutForDelivery && !$isReturnedOrCanceled && (
+                        str_contains($combinedStatus, 'first mile')
+                        || str_contains($combinedStatus, 'receive scan')
+                        || str_contains($combinedStatus, 'stationed out')
+                        || str_contains($combinedStatus, 'in transit')
+                        || str_contains($combinedStatus, 'hub')
+                        || str_contains($combinedStatus, 'sorting')
+                        || str_contains($combinedStatus, 'departed')
+                        || str_contains($combinedStatus, 'facility')
+                        || (!empty($liveTracking['timeline']) && count($liveTracking['timeline']) > 1)
+                    );
+
                     $dispatchedStatuses = [
-                        'dispatch', 'dispatched', 'shipped', 'in_transit', 'in transit',
-                        'out_for_delivery', 'out for delivery', 'picked_up', 'picked up',
-                        'handed_over', 'handed over', 'first mile receive scan', 'delivered'
+                        'dispatch', 'dispatched', 'shipped', 'in transit',
+                        'out for delivery', 'picked up', 'handed over',
+                        'first mile receive scan', 'delivered'
                     ];
                     $isDispatched = $isDelivered
+                        || $isOutForDelivery
+                        || $isInTransitBeyondDispatch
                         || in_array($rawStatus, $dispatchedStatuses)
                         || !empty($order->dispatch_date)
                         || $liveType === 'shipped';
 
-                    $progressWidth = $isDelivered ? '100%' : ($isDispatched ? '50%' : '0%');
+                    if ($isDelivered) {
+                        $progressWidth = '100%';
+                    } elseif ($isOutForDelivery) {
+                        $progressWidth = '88%';
+                    } elseif ($isInTransitBeyondDispatch) {
+                        $progressWidth = '75%';
+                    } elseif ($isDispatched) {
+                        $progressWidth = '50%';
+                    } else {
+                        $progressWidth = '0%';
+                    }
 
                     $displayStatus = $liveTracking['status_formatted'] ?? ($order->courier_status ?: 'Pending');
                     if ($isDelivered) {
@@ -410,6 +442,10 @@
                             <div class="stepper-date">
                                 @if($isDelivered)
                                     {{ $order->status_updated_at ? \Carbon\Carbon::parse($order->status_updated_at)->format('M d') : 'Completed' }}
+                                @elseif($isOutForDelivery)
+                                    <span class="text-success fw-bold">Arriving Soon</span>
+                                @elseif($isInTransitBeyondDispatch)
+                                    <span class="text-success fw-semibold">On the Way</span>
                                 @else
                                     Pending
                                 @endif
