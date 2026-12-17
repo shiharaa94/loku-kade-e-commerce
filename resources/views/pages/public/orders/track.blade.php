@@ -5,14 +5,14 @@
 @section('styles')
 <style>
     .track-page-wrapper {
-        padding: 150px 0 95px;
-        background-color: #f4f5f7;
+        padding: 165px 0 95px;
+        background: transparent;
         min-height: 100vh;
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     }
     @media (max-width: 991.98px) {
         .track-page-wrapper {
-            padding: 92px 0 90px;
+            padding: 105px 0 90px;
         }
     }
     .track-card {
@@ -173,26 +173,24 @@
         justify-content: space-between;
         position: relative;
         margin: 2rem 0;
-        padding: 0 10px;
+        padding: 0;
     }
-    .stepper-container::before {
-        content: '';
+    .stepper-track {
         position: absolute;
         top: 20px;
-        left: 40px;
-        right: 40px;
+        left: calc(100% / 6);
+        right: calc(100% / 6);
         height: 3px;
         background: #e2e8f0;
         z-index: 1;
+        border-radius: 3px;
+        overflow: hidden;
     }
     .stepper-progress {
-        position: absolute;
-        top: 20px;
-        left: 40px;
-        height: 3px;
+        height: 100%;
         background: #22c55e;
-        z-index: 2;
         transition: width 0.4s ease;
+        border-radius: 3px;
     }
     .stepper-step {
         position: relative;
@@ -239,9 +237,15 @@
 <div class="track-page-wrapper">
     <div class="container" style="max-width: 780px;">
         
+        @php
+            $prevUrl = url()->previous();
+            $fallbackBackUrl = auth()->check() ? route('profile') : route('products.shop');
+            $backUrl = ($prevUrl && $prevUrl !== url()->current()) ? $prevUrl : $fallbackBackUrl;
+        @endphp
+
         <!-- Top Back Navigation -->
         <div class="d-flex justify-content-between align-items-center mb-3">
-            <a href="{{ url()->previous() ?: route('profile') }}" class="btn btn-sm btn-light border fw-bold text-dark px-3 py-2" style="border-radius: 20px; font-size: 0.82rem;">
+            <a href="{{ $backUrl }}" class="btn btn-sm btn-light border fw-bold text-dark px-3 py-2" style="border-radius: 20px; font-size: 0.82rem;">
                 <i class="bi bi-arrow-left"></i> Back
             </a>
             <span class="badge bg-danger px-3 py-2 rounded-pill fw-bold" style="font-size: 0.75rem;">
@@ -269,6 +273,7 @@
                  CASE 1: SHIPPING UNAVAILABLE (NON-COURIER DELIVERY)
                  =================================================================== -->
             @if(!$isShippingAvailable)
+                @php $isDelivered = false; @endphp
                 <div class="alert alert-warning p-3 rounded-4 mb-4" style="border: 1.5px solid #fde68a; background-color: #fffbeb;">
                     <div class="d-flex gap-3 align-items-start">
                         <i class="bi bi-info-circle-fill text-warning fs-3" style="flex: 0 0 auto;"></i>
@@ -283,105 +288,175 @@
                 </div>
 
             <!-- ===================================================================
-                 CASE 2: LIVE COURIER TRACKING (CITYPAK OR DEX)
-                 =================================================================== -->
-            @elseif($liveTracking && !empty($liveTracking['timeline']))
-                
-                <div class="provider-banner">
-                    <div>
-                        <div class="provider-title">
-                            <i class="bi {{ $liveTracking['provider_icon'] }} text-danger"></i>
-                            {{ $liveTracking['provider_name'] }}
-                        </div>
-                        <div class="provider-tracking-no">
-                            Tracking No: <strong>{{ $liveTracking['tracking_number'] }}</strong>
-                            <span class="badge {{ $liveTracking['status_type'] === 'delivered' ? 'bg-success' : ($liveTracking['status_type'] === 'returns' ? 'bg-danger' : 'bg-primary') }} ms-1">
-                                {{ $liveTracking['status_formatted'] }}
-                            </span>
-                        </div>
-                    </div>
-                    @if(!empty($liveTracking['direct_url']))
-                        <a href="{{ $liveTracking['direct_url'] }}" target="_blank" class="btn-external-track">
-                            <i class="bi bi-box-arrow-up-right"></i> Official Portal
-                        </a>
-                    @endif
-                </div>
-
-                <h3 class="fw-bold mb-3" style="font-size: 1rem; color: #111827;">Live Tracking Milestones</h3>
-                
-                <div class="live-timeline">
-                    @foreach($liveTracking['timeline'] as $event)
-                        <div class="timeline-item">
-                            <div class="timeline-item-dot"></div>
-                            <div class="timeline-content">
-                                <div class="timeline-header">
-                                    <h4 class="timeline-status">{{ $event['status'] }}</h4>
-                                    <span class="timeline-time">{{ $event['human_time'] }}</span>
-                                </div>
-                                <div class="timeline-meta">
-                                    @if(!empty($event['location']))
-                                        <span class="badge-loc"><i class="bi bi-geo-alt"></i> {{ $event['location'] }}</span>
-                                    @endif
-                                    @if(!empty($event['shipping_provider']))
-                                        <span><i class="bi bi-truck"></i> {{ $event['shipping_provider'] }}</span>
-                                    @endif
-                                    @if(!empty($event['reason']))
-                                        <span class="text-danger fw-bold"><i class="bi bi-exclamation-triangle"></i> {{ $event['reason'] }}</span>
-                                    @endif
-                                </div>
-                            </div>
-                        </div>
-                    @endforeach
-                </div>
-
-            <!-- ===================================================================
-                 CASE 3: STANDARD COURIER STEPPER
+                 CASE 2: COURIER TRACKING (LIVE PROVIDER DATA + UNIFIED PROGRESS)
                  =================================================================== -->
             @else
                 @php
                     $rawStatus = strtolower(trim($order->courier_status ?? 'pending'));
-                    $isDispatched = in_array($rawStatus, ['dispatched', 'shipped', 'in_transit', 'out_for_delivery', 'delivered']);
-                    $isDelivered = ($rawStatus === 'delivered');
+                    $liveType = $liveTracking['status_type'] ?? null;
+
+                    $isReturnedOrCanceled = in_array($rawStatus, ['return', 'returned', 'return collected', 'return_collected', 'canceled', 'cancelled', 'failed', 'deleted'])
+                        || $liveType === 'returns';
+
+                    $isDelivered = ($rawStatus === 'delivered' || $liveType === 'delivered') && !$isReturnedOrCanceled;
+
+                    $dispatchedStatuses = [
+                        'dispatch', 'dispatched', 'shipped', 'in_transit', 'in transit',
+                        'out_for_delivery', 'out for delivery', 'picked_up', 'picked up',
+                        'handed_over', 'handed over', 'first mile receive scan', 'delivered'
+                    ];
+                    $isDispatched = $isDelivered
+                        || in_array($rawStatus, $dispatchedStatuses)
+                        || !empty($order->dispatch_date)
+                        || $liveType === 'shipped';
+
                     $progressWidth = $isDelivered ? '100%' : ($isDispatched ? '50%' : '0%');
+
+                    $displayStatus = $liveTracking['status_formatted'] ?? ($order->courier_status ?: 'Pending');
+                    if ($isDelivered) {
+                        $statusBadgeClass = 'bg-success';
+                    } elseif ($isReturnedOrCanceled) {
+                        $statusBadgeClass = 'bg-danger';
+                    } elseif ($isDispatched) {
+                        $statusBadgeClass = 'bg-primary';
+                    } else {
+                        $statusBadgeClass = 'bg-warning text-dark';
+                    }
                 @endphp
 
-                @if(!empty($order->tracking_number))
-                    <div class="provider-banner mb-3">
-                        <div>
-                            <div class="provider-title">
-                                <i class="bi bi-truck text-danger"></i> Courier Delivery
+                <!-- Courier Provider / Tracking Summary Banner -->
+                <div class="provider-banner">
+                    <div>
+                        <div class="provider-title">
+                            <i class="bi {{ $liveTracking['provider_icon'] ?? 'bi-truck' }} text-danger"></i>
+                            {{ $liveTracking['provider_name'] ?? 'Courier Delivery' }}
+                        </div>
+                        <div class="provider-tracking-no">
+                            @if(!empty($order->tracking_number))
+                                Tracking ID: <strong>{{ $liveTracking['tracking_number'] ?? $order->tracking_number }}</strong>
+                            @else
+                                Tracking ID: <span class="text-muted">Not Assigned Yet</span>
+                            @endif
+                            <span class="badge {{ $statusBadgeClass }} ms-1">
+                                {{ $displayStatus }}
+                            </span>
+                        </div>
+                        @if(!empty($order->dispatch_date) || !empty($order->status_updated_at))
+                            <div class="text-muted mt-1" style="font-size: 0.75rem;">
+                                @if(!empty($order->dispatch_date))
+                                    Dispatched: <strong>{{ \Carbon\Carbon::parse($order->dispatch_date)->format('M d, Y') }}</strong>
+                                @endif
+                                @if(!empty($order->dispatch_date) && !empty($order->status_updated_at))
+                                    &bull;
+                                @endif
+                                @if(!empty($order->status_updated_at))
+                                    Last Update: <strong>{{ \Carbon\Carbon::parse($order->status_updated_at)->format('M d, Y h:i A') }}</strong>
+                                @endif
                             </div>
-                            <div class="provider-tracking-no">
-                                Tracking ID: <strong>{{ $order->tracking_number }}</strong>
+                        @endif
+                    </div>
+
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <button type="button" onclick="window.location.reload()" class="btn-external-track" title="Refresh Tracking Status">
+                            <i class="bi bi-arrow-clockwise"></i> Refresh
+                        </button>
+                        @if(!empty($liveTracking['direct_url']))
+                            <a href="{{ $liveTracking['direct_url'] }}" target="_blank" class="btn-external-track">
+                                <i class="bi bi-box-arrow-up-right"></i> Official Portal
+                            </a>
+                        @endif
+                    </div>
+                </div>
+
+                @if($isReturnedOrCanceled)
+                    <div class="alert alert-danger p-3 rounded-4 mb-4" style="border: 1.5px solid #fecaca; background-color: #fef2f2;">
+                        <div class="d-flex gap-2 align-items-center">
+                            <i class="bi bi-exclamation-triangle-fill text-danger fs-5"></i>
+                            <div class="small fw-semibold text-danger">
+                                Order status is currently marked as: <strong>{{ $displayStatus }}</strong>. Please contact our WhatsApp Help Desk if you need assistance.
                             </div>
                         </div>
-                        <span class="badge bg-primary px-3 py-2 rounded-pill fw-bold">
-                            {{ $order->courier_status ?: 'In Transit' }}
-                        </span>
+                    </div>
+                @else
+                    <!-- Unified Order Progress Stepper -->
+                    <div class="stepper-container">
+                        <div class="stepper-track">
+                            <div class="stepper-progress" style="width: {{ $progressWidth }};"></div>
+                        </div>
+
+                        <div class="stepper-step active">
+                            <div class="stepper-icon"><i class="bi bi-check-lg"></i></div>
+                            <div class="stepper-label">Order Placed</div>
+                            <div class="stepper-date">{{ $order->created_at ? $order->created_at->format('M d') : '' }}</div>
+                        </div>
+
+                        <div class="stepper-step {{ $isDispatched ? 'active' : '' }}">
+                            <div class="stepper-icon"><i class="bi bi-truck"></i></div>
+                            <div class="stepper-label">Dispatched</div>
+                            <div class="stepper-date">
+                                @if(!empty($order->dispatch_date))
+                                    {{ \Carbon\Carbon::parse($order->dispatch_date)->format('M d') }}
+                                @elseif($isDispatched)
+                                    In Transit
+                                @else
+                                    Pending
+                                @endif
+                            </div>
+                        </div>
+
+                        <div class="stepper-step {{ $isDelivered ? 'active' : '' }}">
+                            <div class="stepper-icon"><i class="bi bi-house-check"></i></div>
+                            <div class="stepper-label">Delivered</div>
+                            <div class="stepper-date">
+                                @if($isDelivered)
+                                    {{ $order->status_updated_at ? \Carbon\Carbon::parse($order->status_updated_at)->format('M d') : 'Completed' }}
+                                @else
+                                    Pending
+                                @endif
+                            </div>
+                        </div>
                     </div>
                 @endif
 
-                <div class="stepper-container">
-                    <div class="stepper-progress" style="width: {{ $progressWidth }};"></div>
-                    
-                    <div class="stepper-step active">
-                        <div class="stepper-icon"><i class="bi bi-check-lg"></i></div>
-                        <div class="stepper-label">Order Placed</div>
-                        <div class="stepper-date">{{ $order->created_at ? $order->created_at->format('M d') : '' }}</div>
-                    </div>
+                <!-- Live Courier Milestones Timeline -->
+                @if($liveTracking && !empty($liveTracking['timeline']))
+                    <h3 class="fw-bold mb-3" style="font-size: 1rem; color: #111827;">Live Tracking Milestones</h3>
 
-                    <div class="stepper-step {{ $isDispatched ? 'active' : '' }}">
-                        <div class="stepper-icon"><i class="bi bi-truck"></i></div>
-                        <div class="stepper-label">Dispatched</div>
-                        <div class="stepper-date">{{ $order->dispatch_date ? \Carbon\Carbon::parse($order->dispatch_date)->format('M d') : 'Pending' }}</div>
+                    <div class="live-timeline">
+                        @foreach($liveTracking['timeline'] as $event)
+                            <div class="timeline-item">
+                                <div class="timeline-item-dot"></div>
+                                <div class="timeline-content">
+                                    <div class="timeline-header">
+                                        <h4 class="timeline-status">{{ $event['status'] }}</h4>
+                                        <span class="timeline-time">{{ $event['human_time'] }}</span>
+                                    </div>
+                                    <div class="timeline-meta">
+                                        @if(!empty($event['location']))
+                                            <span class="badge-loc"><i class="bi bi-geo-alt"></i> {{ $event['location'] }}</span>
+                                        @endif
+                                        @if(!empty($event['shipping_provider']))
+                                            <span><i class="bi bi-truck"></i> {{ $event['shipping_provider'] }}</span>
+                                        @endif
+                                        @if(!empty($event['reason']))
+                                            <span class="text-danger fw-bold"><i class="bi bi-exclamation-triangle"></i> {{ $event['reason'] }}</span>
+                                        @endif
+                                    </div>
+                                </div>
+                            </div>
+                        @endforeach
                     </div>
-
-                    <div class="stepper-step {{ $isDelivered ? 'active' : '' }}">
-                        <div class="stepper-icon"><i class="bi bi-house-check"></i></div>
-                        <div class="stepper-label">Delivered</div>
-                        <div class="stepper-date">{{ $isDelivered ? ($order->status_updated_at ? \Carbon\Carbon::parse($order->status_updated_at)->format('M d') : 'Delivered') : 'Pending' }}</div>
+                @elseif($liveTracking)
+                    <div class="p-3 rounded-3 mb-3" style="background: #f8fafc; border: 1px dashed #cbd5e1; font-size: 0.84rem; color: #475569;">
+                        <i class="bi bi-clock-history text-primary me-1"></i>
+                        Courier scan milestones from <strong>{{ $liveTracking['provider_name'] }}</strong> are not available yet. You can check again shortly or open the <strong>Official Portal</strong> above.
                     </div>
-                </div>
+                @elseif(!empty($order->tracking_number))
+                    <div class="p-3 rounded-3 mb-3" style="background: #f8fafc; border: 1px dashed #cbd5e1; font-size: 0.84rem; color: #475569;">
+                        <i class="bi bi-info-circle text-secondary me-1"></i>
+                        Live courier scan history is unavailable for tracking ID <strong>{{ $order->tracking_number }}</strong>. Current order status above reflects our latest courier update.
+                    </div>
+                @endif
             @endif
 
             <!-- Delivery Address Card -->
@@ -448,12 +523,19 @@
                 </div>
             </div>
 
-            <!-- WhatsApp Help Desk CTA -->
+            <!-- WhatsApp Help Desk & Review CTA -->
             <div class="text-center mt-4 pt-3 border-top">
                 <p class="text-muted small mb-2">Have a question regarding your parcel?</p>
-                <a href="https://wa.me/94706050500?text={{ urlencode('Hi Loku Kade, I need an update regarding my order #' . $order->order_number) }}" target="_blank" class="btn btn-success px-4 py-2 fw-bold" style="border-radius: 10px; font-size: 0.88rem;">
-                    <i class="bi bi-whatsapp me-1"></i> WhatsApp Help Desk
-                </a>
+                <div class="d-flex justify-content-center align-items-center gap-2 flex-wrap">
+                    @if(!empty($isDelivered) && !empty($order->secure_token))
+                        <a href="{{ route('orders.review', $order->secure_token) }}" class="btn btn-danger px-4 py-2 fw-bold" style="border-radius: 10px; font-size: 0.88rem;">
+                            <i class="bi bi-star-fill me-1"></i> Review Products
+                        </a>
+                    @endif
+                    <a href="https://wa.me/94706050500?text={{ urlencode('Hi Loku Kade, I need an update regarding my order #' . $order->order_number) }}" target="_blank" class="btn btn-success px-4 py-2 fw-bold" style="border-radius: 10px; font-size: 0.88rem;">
+                        <i class="bi bi-whatsapp me-1"></i> WhatsApp Help Desk
+                    </a>
+                </div>
             </div>
 
         </div>
