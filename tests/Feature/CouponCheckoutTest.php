@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Coupon;
+use App\Models\EmailLog;
 use App\Models\OrderHeader;
 use App\Models\Product;
 use App\Models\Shipping;
@@ -19,6 +20,7 @@ class CouponCheckoutTest extends TestCase
     {
         parent::setUp();
 
+        Schema::dropIfExists('email_logs');
         Schema::dropIfExists('order_details');
         Schema::dropIfExists('order_headers');
         Schema::dropIfExists('coupons');
@@ -118,6 +120,8 @@ class CouponCheckoutTest extends TestCase
         });
 
         Shipping::create(['type' => 'Courier', 'amount' => 350.00]);
+        $migration = require database_path('migrations/2026_12_08_000001_create_email_logs_table.php');
+        $migration->up();
         RateLimiter::clear('coupon-validate:127.0.0.1');
     }
 
@@ -388,5 +392,39 @@ class CouponCheckoutTest extends TestCase
         ]);
         $afterWait->assertStatus(422)
             ->assertJson(['remaining_attempts' => 4]);
+    }
+
+    public function test_checkout_records_order_placed_email_in_email_logs(): void
+    {
+        Mail::fake();
+        [$product, $stock] = $this->seedProduct(2000.00, 10);
+
+        $res = $this->postJson(route('orders.store'), [
+            'customer_name'       => 'Amal Perera',
+            'customer_email'      => 'amal@example.com',
+            'customer_address'    => '10 Galle Rd',
+            'customer_city'       => 'Galle',
+            'customer_pri_mobile' => '0712345678',
+            'shipping_type'       => 'Courier',
+            'payment_type'        => 'COD',
+            'items'               => [
+                [
+                    'product_id'    => $product->id,
+                    'stock_id'      => $stock->id,
+                    'quantity'      => 1,
+                    'selling_price' => 2000.00,
+                ],
+            ],
+        ]);
+
+        $res->assertOk();
+
+        $this->assertDatabaseHas('email_logs', [
+            'order_number'    => 'ORD-W-0001',
+            'email_type'      => EmailLog::TYPE_ORDER_PLACED,
+            'recipient_email' => 'amal@example.com',
+            'status'          => EmailLog::STATUS_SENT,
+            'attempts'        => 1,
+        ]);
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Coupon;
+use App\Models\EmailLog;
 use App\Models\OrderDetails;
 use App\Models\OrderHeader;
 use App\Models\Product;
@@ -466,13 +467,16 @@ class OrderController extends Controller
 
             // Send Order Placed Email if customer email is provided and not empty
             if (!empty($order->customer_email) && filter_var($order->customer_email, FILTER_VALIDATE_EMAIL)) {
-                try {
-                    $order->load('details');
-                    \Illuminate\Support\Facades\Mail::to($order->customer_email)
-                        ->send(new \App\Mail\OrderPlacedMail($order));
-                } catch (\Exception $mailEx) {
-                    Log::error("Failed to send order placed email for order {$orderNumber}: " . $mailEx->getMessage());
-                }
+                $order->load('details');
+                EmailLog::sendAndLog(
+                    EmailLog::TYPE_ORDER_PLACED,
+                    $order->customer_email,
+                    new \App\Mail\OrderPlacedMail($order),
+                    $orderNumber,
+                    'Loku Kade - Your Order #' . $orderNumber . ' has been Placed!',
+                    $order->tracking_number,
+                    $order->courier_status
+                );
             }
 
             return response()->json([
@@ -703,21 +707,21 @@ class OrderController extends Controller
             DB::commit();
 
             // 4. Send Email Notification to Admin (info@lokukade.lk)
-            try {
-                \Illuminate\Support\Facades\Mail::to('info@lokukade.lk')
-                    ->send(new \App\Mail\ClientOrderDeletedMail($orderDataSnapshot));
-            } catch (\Exception $adminMailEx) {
-                Log::error("Failed to send client order cancellation email to admin for order {$order_number}: " . $adminMailEx->getMessage());
-            }
+            EmailLog::sendAndLog(
+                EmailLog::TYPE_ORDER_DELETED_ADMIN,
+                'info@lokukade.lk',
+                new \App\Mail\ClientOrderDeletedMail($orderDataSnapshot),
+                $order_number
+            );
 
             // 5. Send Confirmation Email to Customer
             if (!empty($orderDataSnapshot['customer_email']) && filter_var($orderDataSnapshot['customer_email'], FILTER_VALIDATE_EMAIL)) {
-                try {
-                    \Illuminate\Support\Facades\Mail::to($orderDataSnapshot['customer_email'])
-                        ->send(new \App\Mail\CustomerOrderCancelledMail($orderDataSnapshot));
-                } catch (\Exception $custMailEx) {
-                    Log::error("Failed to send cancellation confirmation email to customer {$orderDataSnapshot['customer_email']} for order {$order_number}: " . $custMailEx->getMessage());
-                }
+                EmailLog::sendAndLog(
+                    EmailLog::TYPE_ORDER_CANCELLED_CUSTOMER,
+                    $orderDataSnapshot['customer_email'],
+                    new \App\Mail\CustomerOrderCancelledMail($orderDataSnapshot),
+                    $order_number
+                );
             }
 
             return response()->json([

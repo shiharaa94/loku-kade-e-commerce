@@ -79,10 +79,7 @@ class SendOrderDispatchEmails extends Command
             })
             ->where(function ($statusQuery) {
                 $statusQuery->whereIn(DB::raw("LOWER(TRIM(COALESCE(courier_status, '')))"), self::DISPATCHED_STATUSES)
-                    ->orWhere(function ($dateQuery) {
-                        $dateQuery->whereNotNull('dispatch_date')
-                            ->where('dispatch_date', '!=', '');
-                    });
+                    ->orWhereNotNull('dispatch_date');
             })
             ->whereRaw("LOWER(TRIM(COALESCE(courier_status, ''))) NOT IN (" . $this->quotedList(self::EXCLUDED_STATUSES) . ')');
 
@@ -90,18 +87,14 @@ class SendOrderDispatchEmails extends Command
             $query->where(function ($ageQuery) use ($cutoffDate, $cutoffDateTime) {
                 $ageQuery->where(function ($q) use ($cutoffDate) {
                     $q->whereNotNull('dispatch_date')
-                        ->where('dispatch_date', '!=', '')
                         ->where('dispatch_date', '>=', $cutoffDate);
                 })
                 ->orWhere('status_updated_at', '>=', $cutoffDateTime)
                 ->orWhere('updated_at', '>=', $cutoffDateTime)
                 ->orWhere(function ($q) use ($cutoffDateTime) {
-                    $q->where(function ($dq) {
-                        $dq->whereNull('dispatch_date')
-                            ->orWhere('dispatch_date', '=', '');
-                    })
-                    ->whereNull('status_updated_at')
-                    ->where('created_at', '>=', $cutoffDateTime);
+                    $q->whereNull('dispatch_date')
+                        ->whereNull('status_updated_at')
+                        ->where('created_at', '>=', $cutoffDateTime);
                 });
             });
         }

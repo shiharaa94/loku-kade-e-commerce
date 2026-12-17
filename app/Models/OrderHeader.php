@@ -43,13 +43,16 @@ class OrderHeader extends Model
 
         static::updated(function ($order) {
             if ($order->isDirty('courier_status') && strtolower($order->courier_status) === 'delivered') {
-                if ($order->customer_email) {
-                    try {
-                        \Illuminate\Support\Facades\Mail::to($order->customer_email)
-                            ->send(new \App\Mail\OrderDeliveredReviewMail($order));
-                    } catch (\Exception $e) {
-                        \Illuminate\Support\Facades\Log::error("Failed to send review request email for order {$order->order_number}: " . $e->getMessage());
-                    }
+                if ($order->customer_email && filter_var($order->customer_email, FILTER_VALIDATE_EMAIL)) {
+                    EmailLog::sendAndLog(
+                        EmailLog::TYPE_ORDER_DELIVERED_REVIEW,
+                        $order->customer_email,
+                        new \App\Mail\OrderDeliveredReviewMail($order),
+                        $order->order_number,
+                        null,
+                        $order->tracking_number,
+                        $order->courier_status
+                    );
                 }
             }
         });

@@ -2,7 +2,8 @@
  
  namespace App\Http\Controllers;
  
- use App\Models\User;
+ use App\Models\EmailLog;
+use App\Models\User;
  use App\Models\OrderHeader;
  use App\Models\ProductReview;
  use App\Mail\SendOtpMail;
@@ -121,10 +122,15 @@
          $user->otp_expires_at = now()->addMinutes(15);
          $user->save();
  
-         try {
-             Mail::to($user->email)->send(new SendOtpMail($user, $otp));
-         } catch (\Exception $e) {
-             Log::error('Failed to send OTP reset email to ' . $user->email . ': ' . $e->getMessage());
+         $sent = EmailLog::sendAndLog(
+             EmailLog::TYPE_PASSWORD_RESET_OTP,
+             $user->email,
+             new SendOtpMail($user, $otp),
+             null,
+             'Loku Kade Password Reset OTP'
+         );
+
+         if (!$sent) {
              return back()->withErrors(['email' => 'Failed to send verification email. Please try again.']);
          }
  
