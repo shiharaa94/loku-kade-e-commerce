@@ -280,6 +280,12 @@
                 <!-- 1. Delivery Details Card -->
                 <div class="checkout-card checkout-delivery-card">
                     <h3><i class="bi bi-geo-alt-fill text-danger me-2"></i> 1. Delivery &amp; Customer Details</h3>
+                    <div class="alert d-flex align-items-start gap-2 mb-3" style="background: #fffbeb; border: 1.5px solid #fcd34d; border-radius: 10px; padding: 10px 14px; font-size: 0.85rem; color: #92400e; line-height: 1.5;">
+                        <i class="bi bi-exclamation-triangle-fill text-warning mt-1" style="flex: 0 0 auto; font-size: 1rem;"></i>
+                        <div>
+                            <strong>සැලකිය යුතුයි:</strong> කුරියර් සේවාවට විස්තර ඇතුළත් වන්නේ <strong>ඉංග්‍රීසි අකුරින් (English Letters)</strong> පමණක් බැවින්, කරුණාකර ඔබේ නම සහ ලිපිනය <strong>සිංහල අකුරු භාවිතා නොකර ඉංග්‍රීසි අකුරින්</strong> පුරවන්න.
+                        </div>
+                    </div>
                     <form id="checkoutSubmitForm" enctype="multipart/form-data">
                             @csrf
                             <input type="hidden" name="shipping_type" value="Courier">
@@ -287,7 +293,7 @@
                             <div class="row g-3">
                                 <div class="col-12">
                                     <label class="form-label">Full Name (ඔබේ නම) *</label>
-                                    <input type="text" name="customer_name" class="form-control" placeholder="Enter your full name" required autocomplete="name" value="{{ old('customer_name', $user ? ($user->first_name . ' ' . $user->last_name) : '') }}">
+                                    <input type="text" name="customer_name" class="form-control" placeholder="Enter your full name (in English)" required autocomplete="name" value="{{ old('customer_name', $user ? ($user->first_name . ' ' . $user->last_name) : '') }}">
                                 </div>
                                 <div class="col-12">
                                     <label class="form-label">Email Address (ඊමේල් ලිපිනය - Optional)</label>
@@ -295,7 +301,7 @@
                                 </div>
                                 <div class="col-12">
                                     <label class="form-label">Delivery Address (භාණ්ඩ එවිය යුතු ලිපිනය) *</label>
-                                    <textarea name="customer_address" class="form-control" rows="3" placeholder="House number, Street name, Village or Town" required>{{ old('customer_address', $savedAddress) }}</textarea>
+                                    <textarea name="customer_address" class="form-control" rows="3" placeholder="House number, Street name, Village or Town (in English)" required>{{ old('customer_address', $savedAddress) }}</textarea>
                                 </div>
                                 <div class="col-12 col-sm-6">
                                     <label class="form-label">City (නගරය) *</label>
